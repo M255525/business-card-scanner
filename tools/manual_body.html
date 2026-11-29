@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>名片掃描整理器・操作手冊</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#222222;--sub:#666660;--bg:#F1F1EF;--paper:#FFFFFF;--line:#DADAD4;--main:#33363B;--red:#B4322A;--accent:#D0452F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;font-weight:500;font-size:17px;line-height:1.75}
+main{max-width:800px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:'Noto Serif TC',serif;font-weight:900;line-height:1.35;color:var(--main)}
+h1{font-size:30px;margin:0 0 6px}
+h2{font-size:22px;margin:4px 0 8px}
+section{background:var(--paper);border-radius:14px;border:1.5px solid var(--line);padding:12px 18px 14px;margin-top:14px}
+a{color:var(--accent);font-weight:700}
+li{margin:5px 0}
+ol,ul{padding-left:1.3em}
+.red{color:var(--red);font-weight:900}
+@media print{body{background:#fff}section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<h1>名片掃描整理器・操作手冊</h1>
+<p><a href="index.html">← 回到工具</a></p>
+
+<section>
+<h2>這是什麼</h2>
+<p>批次上傳名片照片，自動辨識並分類欄位，寫入指定路徑的 Excel</p>
+</section>
+
+<section>
+<h2>怎麼用</h2>
+<ol>
+<li>（範本產生，請改寫）在「主功能」填入資料。</li>
+<li>結果會即時更新。</li>
+<li>可以按「🖨 列印」存成 PDF，每頁有浮水印。</li>
+</ol>
+</section>
+
+<section>
+<h2>常用設定與備份</h2>
+<ul>
+<li><b>⚙ 常用設定 → 資料</b>：下載備份檔、從備份檔還原、清除全部資料。換電腦或手機前先下載備份。</li>
+<li><b>⚙ 常用設定 → 顯示</b>：標準字／大字。</li>
+<li><b>📲 加入主畫面</b>：可以像 App 一樣從手機桌面打開，沒有網路也能用。</li>
+</ul>
+</section>
+
+<section>
+<h2>🤖 AI 解說</h2>
+<ul>
+<li>到 ⚙ 常用設定 →「🤖 AI 設定」選 AI 服務（Gemini、OpenAI、Claude、OpenRouter、Grok、DeepSeek 或自訂端點），貼上你自己的 API 金鑰，按「測試連線」。</li>
+<li>金鑰只存在這台瀏覽器，按 AI 按鈕時直接傳給你選的服務，不會經過本站。</li>
+<li>沒有金鑰也可以按「📋 複製提示詞」，貼到任何 AI 使用。</li>
+<li>AI 只負責解說，數字一律以工具規則算出來的為準。</li>
+</ul>
+</section>
+
+<section>
+<h2>使用警語</h2>
+<ul>
+<li>名片含他人個人資料，請依個資法妥善保管；辨識結果可能有誤，寫入前請逐張校對。</li>
+<li>資料只存在這台裝置的瀏覽器，不會上傳。</li>
+</ul>
+</section>
+
+<section id="creator">
+<h2>創作者</h2>
+{{CREATOR}}
+</section>
+
+<p style="text-align:center;font-size:14px;color:var(--sub);margin-top:18px">手冊訪客數 <img src="https://visitor-badge.laobi.icu/badge?page_id=m255525.businesscardscanner.manual" alt="訪客次數" height="20" style="vertical-align:middle"></p>
+</main>
+</body>
+</html>

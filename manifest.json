@@ -1,0 +1,16 @@
+{
+  "name": "名片掃描整理器",
+  "short_name": "名片掃描整理",
+  "description": "批次上傳名片照片，自動辨識並分類欄位，寫入指定路徑的 Excel",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F1F1EF",
+  "theme_color": "#33363B",
+  "lang": "zh-TW",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
