@@ -6,7 +6,9 @@
 <title>名片掃描整理器・操作手冊</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#222222;--sub:#666660;--bg:#F1F1EF;--paper:#FFFFFF;--line:#DADAD4;--main:#33363B;--red:#B4322A;--accent:#D0452F}
+:root{--ink:#1E2430;--sub:#5F6573;--bg:#E9E4D8;--paper:#FBF8F1;--line:#D6CFBF;--main:#1F2C3F;--red:#B4322A;--accent:#A8742C}
+code{background:#EEE8DA;padding:1px 6px;border-radius:5px;font-size:.9em}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;font-weight:500;font-size:17px;line-height:1.75}
 main{max-width:800px;margin:0 auto;padding:20px 16px 48px}
@@ -28,42 +30,82 @@ ol,ul{padding-left:1.3em}
 
 <section>
 <h2>這是什麼</h2>
-<p>批次上傳名片照片，自動辨識並分類欄位，寫入指定路徑的 Excel</p>
+<p>展覽、研討會、拜訪客戶拿回來一疊名片，一張張打進 Excel 很花時間。這個工具讓你把名片拍照或掃描後<b>一次全部丟進來</b>，逐張讀出文字，自動拆成姓名、公司、職稱、部門、手機、電話、分機、傳真、Email、網址、地址、統一編號、LINE ID，依公司名稱判斷<b>產業類別</b>，校對後<b>寫進你指定路徑的 Excel</b>。</p>
 </section>
 
 <section>
-<h2>怎麼用</h2>
-<ol>
-<li>（範本產生，請改寫）在「主功能」填入資料。</li>
-<li>結果會即時更新。</li>
-<li>可以按「🖨 列印」存成 PDF，每頁有浮水印。</li>
-</ol>
-</section>
-
-<section>
-<h2>常用設定與備份</h2>
+<h2>🔑 登入序號</h2>
 <ul>
-<li><b>⚙ 常用設定 → 資料</b>：下載備份檔、從備份檔還原、清除全部資料。換電腦或手機前先下載備份。</li>
-<li><b>⚙ 常用設定 → 顯示</b>：標準字／大字。</li>
-<li><b>📲 加入主畫面</b>：可以像 App 一樣從手機桌面打開，沒有網路也能用。</li>
+<li>第一次打開會先看到登入畫面，輸入講師或主辦單位提供的<b>登入序號</b>按「確認」。這台裝置會記住，之後不用再輸入；畫面上方會顯示序號的到期日。</li>
+<li>登入畫面有公開的<b>免費試用序號</b>，可以按「用免費序號登入」。</li>
+<li>序號有人數上限；要換一組序號，到 ⚙ 常用設定 →「🔑 登入序號」→「登出」。清除全部資料不會登出。</li>
+<li>驗證時只送出序號與這台裝置的隨機代碼，<b>不會送出任何名片資料</b>。</li>
 </ul>
 </section>
 
 <section>
-<h2>🤖 AI 解說</h2>
+<h2>兩種用法</h2>
+<table>
+<tr><th></th><th>本機版（建議）</th><th>網頁版</th></tr>
+<tr><td>怎麼開</td><td>雙擊 <code>啟動名片掃描.bat</code>（或執行 <code>python server.py</code>），瀏覽器自動打開 <code>http://127.0.0.1:8913/</code></td><td>直接開網頁</td></tr>
+<tr><td>輸出</td><td>直接寫進指定路徑的 .xlsx：已存在就附加、自動去重、依類別分工作表、名片照片另存並放連結</td><td>下載 xlsx／CSV，自己存到想放的地方</td></tr>
+<tr><td>需要</td><td>Python 3＋<code>pip install openpyxl</code></td><td>只要瀏覽器</td></tr>
+</table>
+<p>畫面右上角顯示「🟢 本機伺服器已連線」就是本機版。</p>
+</section>
+
+<section>
+<h2>步驟</h2>
+<ol>
+<li><b>放名片進來</b>：拖曳照片到虛線框、點一下選檔（可多選）、「📂 選整個資料夾」或「📷 拍照」；也可以直接 Ctrl+V 貼上截圖。建議名片放在深色桌面上、正面拍、不要反光。</li>
+<li><b>選辨識方式</b>：
+<ul><li><b>本機文字辨識</b>：在瀏覽器裡用開源的 Tesseract 讀中英文，免金鑰、圖片不上傳。第一次要下載約 20 MB 的辨識資料。花俏、字小、直式或拍歪的名片錯字較多。</li>
+<li><b>AI 看圖</b>：到 ⚙ →「🤖 AI 設定」填你自己的 Gemini／OpenAI／Claude 等金鑰，通常準很多；名片圖片會傳給你選的 AI 服務。</li></ul></li>
+<li>需要的話先選「這批名片的關係」（客戶、潛在客戶、廠商…）和「標籤」（例如展覽名稱），會套用到這一批每一張。</li>
+<li>按「▶ 開始辨識」，進度條跑完後<b>點每張名片展開校對</b>：左邊是照片（可「↻ 轉 90°」後「🔁 重新辨識」），右邊每個欄位都可以改，產業類別和關係用選單改。黃色提醒會標出沒有姓名、沒有聯絡方式、Email 格式怪、統編檢查碼不符、和同一批的第幾張重複。</li>
+<li><b>寫進 Excel</b>：輸入完整路徑（例如 <code>D:\業務\名片總表.xlsx</code>）或按「📁 選位置」，下方會顯示是要新建還是附加到既有檔案。選擇遇到已有的人要「略過」或「更新」，按「💾 寫入 Excel」。<b>Excel 檔開著時無法寫入，請先關閉。</b></li>
+</ol>
+</section>
+
+<section>
+<h2>Excel 長什麼樣子</h2>
 <ul>
-<li>到 ⚙ 常用設定 →「🤖 AI 設定」選 AI 服務（Gemini、OpenAI、Claude、OpenRouter、Grok、DeepSeek 或自訂端點），貼上你自己的 API 金鑰，按「測試連線」。</li>
-<li>金鑰只存在這台瀏覽器，按 AI 按鈕時直接傳給你選的服務，不會經過本站。</li>
-<li>沒有金鑰也可以按「📋 複製提示詞」，貼到任何 AI 使用。</li>
-<li>AI 只負責解說，數字一律以工具規則算出來的為準。</li>
+<li><b>名片總表</b>：編號、姓名、英文姓名、公司／單位、職稱、部門、手機、電話、分機、傳真、Email、網址、地址、統一編號、LINE ID、產業類別、關係、標籤、備註、名片圖檔（超連結）、建立時間、更新時間。電話、統編以文字儲存，開頭的 0 不會不見；有篩選鈕、凍結窗格。</li>
+<li><b>分類統計</b>：各產業類別與各關係的張數。</li>
+<li><b>類別-○○</b>：每個產業類別一張（可在畫面上取消）。每次寫入會依總表重建這些工作表；你自己另外加的工作表不會被動到，總表裡你自己加的欄位也會保留。</li>
+<li><b>判斷重複</b>：先比 Email，沒有就比手機，再沒有就比姓名＋公司。</li>
+<li>勾選「名片照片一起存」時，照片存在 Excel 旁邊的「名片圖檔」資料夾，檔名是 日期_姓名_公司.jpg。</li>
+</ul>
+</section>
+
+<section>
+<h2>產業類別怎麼分</h2>
+<p>依公司名稱（權重最高）、職稱與部門、名片其他文字裡的關鍵字計分，分成：科技資訊、製造工業、金融保險、餐飲食品、零售電商、教育培訓、政府機關、醫療健康、營建不動產、設計媒體、專業服務、物流運輸、旅遊觀光、非營利組織、其他。這是本工具<b>自訂的經驗法則，不是主計總處的行業標準分類</b>，判斷不準時請自己改。用 AI 看圖時，AI 只負責讀字，類別仍由同一套規則決定。</p>
+</section>
+
+<section>
+<h2>沒有串 AI 也能用 AI</h2>
+<p>按「📋 複製 AI 提示詞」，把提示詞和名片照片一起貼給任何 AI 聊天服務，再把它回的 JSON 用該張名片的「📥 貼上 AI 回覆」貼回來。</p>
+</section>
+
+<section>
+<h2>常用設定</h2>
+<ul>
+<li><b>⚙ → 資料</b>：設定備份／還原（只含 Excel 路徑、辨識方式等設定，不含名片資料）、清除全部。</li>
+<li><b>⚙ → 🤖 AI 設定</b>：7 家 AI 服務，金鑰只存在這台瀏覽器，直接傳給你選的服務。</li>
+<li><b>⚙ → 顯示</b>：標準字／大字。</li>
 </ul>
 </section>
 
 <section>
 <h2>使用警語</h2>
 <ul>
-<li>名片含他人個人資料，請依個資法妥善保管；辨識結果可能有誤，寫入前請逐張校對。</li>
-<li>資料只存在這台裝置的瀏覽器，不會上傳。</li>
+<li class="red">名片含他人個人資料，請依個人資料保護法妥善保管，只用在原本取得名片的目的（例如業務聯繫），不要轉賣或外流。</li>
+<li>欄位拆解與分類是規則判斷，可能有誤，<b>寫入前請逐張校對</b>。</li>
+<li>名片照片與辨識結果只在這個分頁的記憶體裡，關掉就沒了；本機伺服器只綁 127.0.0.1，只把資料寫到你指定的檔案，不會上傳。</li>
+<li>選「AI 看圖」時，圖片會傳給你自己選的 AI 服務，依該服務的條款處理。</li>
+<li>文字辨識使用開源的 Tesseract.js（Apache 2.0 授權），由 jsDelivr CDN 載入。</li>
+<li>本工具為非官方工具，與 Microsoft、Google、OpenAI、Anthropic 等公司無隸屬或合作關係；Excel、Gemini、ChatGPT、Claude 等為其所有者的商標。</li>
 </ul>
 </section>
 

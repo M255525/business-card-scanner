@@ -3,3 +3,8 @@ build/
 dist/
 *.bak
 tools/_shots/
+
+server_config.json
+*.xlsx
+名片圖檔/
+__pycache__/

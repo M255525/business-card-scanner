@@ -6,6 +6,7 @@ const SHELL_FILES = [
   './',
   './index.html',
   './data.js',
+  './xlsx.js',
   './watermark.js',
   './app.js',
   './ai.js',

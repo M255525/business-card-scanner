@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>名片掃描整理器</title>
 <meta name="description" content="批次上傳名片照片，自動辨識並分類欄位，寫入指定路徑的 Excel">
-<meta name="theme-color" content="#33363B">
+<meta name="theme-color" content="#1F2C3F">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -13,10 +13,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-/* 範本產生的起始配色（slate）。畫風要依工具主題重新設計，不要直接沿用。 */
+/* 畫風：名片收納盒——深藍皮革盒身、黃銅五金、米白卡紙名片、彩色類別索引籤 */
 :root{
-  --bg:#F1F1EF; --paper:#FFFFFF; --ink:#222222; --sub:#666660; --line:#DADAD4;
-  --main:#33363B; --on-main:#F4F4F2; --accent:#D0452F;
+  --bg:#E9E4D8; --paper:#FBF8F1; --ink:#1E2430; --sub:#5F6573; --line:#D6CFBF;
+  --main:#1F2C3F; --on-main:#F3EBD8; --accent:#A8742C;
   --ok:#3B7A47; --warn:#C08514; --bad:#B4322A;
   --mono:'JetBrains Mono','Consolas',monospace;
   --serif:'Noto Serif TC','PMingLiU',serif;
@@ -25,7 +25,7 @@
 html{font-size:16px;-webkit-text-size-adjust:100%}
 html[data-fsize="xl"]{font-size:19px}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',sans-serif;font-weight:500;line-height:1.6;padding-top:var(--mq)}
+body{margin:0;background:var(--bg) radial-gradient(circle at 1px 1px,rgba(31,44,63,.07) 1px,transparent 0) 0 0/14px 14px;color:var(--ink);font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',sans-serif;font-weight:500;line-height:1.6;padding-top:var(--mq)}
 body.has-marquee{--mq:34px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -93,13 +93,96 @@ h1,h2,h3{margin:0;line-height:1.3}
 .foot a{margin:0 .3rem}
 .print-head,#pdfWatermark{display:none}
 
+/* 頂列像收納盒蓋 */
+.bar{background:var(--main);color:var(--on-main);border-radius:1rem;padding:.8rem 1rem;box-shadow:inset 0 0 0 2px rgba(243,235,216,.08),0 6px 0 #142033}
+.bar h1{color:var(--on-main)}
+.bar h1 .seal{background:linear-gradient(145deg,#D6A957,#93631F);color:#1F2C3F;border-radius:.35rem;box-shadow:0 2px 0 #6E4914}
+.bar h1 small{color:#C9BFA8}
+.bar .ibtn{background:rgba(243,235,216,.08);border-color:rgba(243,235,216,.25);color:var(--on-main)}
+.bar .ibtn:hover{border-color:#D6A957}
+.chip{font-size:.8rem;font-weight:700;padding:.3rem .7rem;border-radius:2rem;background:rgba(243,235,216,.1);color:var(--on-main);border:1px solid rgba(243,235,216,.25)}
+.chip.on{background:#2F5A3B;border-color:#5C9A69}
+.tabs{border-bottom-color:var(--accent)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:#fff}
+.card{background:var(--paper);box-shadow:0 2px 0 var(--line)}
+.step{display:flex;align-items:center;gap:.55rem;margin-top:1.4rem}
+.step .no{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--main);color:#E9C27A;font-family:var(--mono);font-weight:700}
+.step h3{font-family:var(--serif);font-size:1.25rem;color:var(--main)}
+.sp{flex:1 1 auto}
+.drop{display:grid;gap:.3rem;place-items:center;text-align:center;padding:1.6rem 1rem;border:2.5px dashed #B9AE95;border-radius:.9rem;background:repeating-linear-gradient(-45deg,#F6F1E5 0 12px,#F1EBDC 12px 24px);cursor:pointer}
+.drop .big{font-weight:900;font-size:1.1rem;color:var(--main)}
+.drop.over{border-color:var(--accent);background:#FFF3DD}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{min-height:2.2rem;padding:.1rem .7rem;font-size:.85rem}
+.prog{height:.55rem;background:#E5DECF;border-radius:1rem;overflow:hidden;margin-top:.7rem}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,#B9843A,#E2B565);transition:width .3s}
+.prog.on i{animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes pulse{to{filter:brightness(1.25)}}
+/* 名片堆：每張像一張卡紙名片，右上角是類別索引籤 */
+.deck{display:grid;gap:.6rem;margin-top:.7rem}
+.bcard{position:relative;background:#FFFDF8;border:1px solid #DDD5C3;border-radius:.5rem;box-shadow:0 1px 0 #CFC6B2,0 3px 0 -1px #F3EEE2,0 4px 0 -1px #D9D0BC}
+.bcard.open{box-shadow:0 8px 20px rgba(31,44,63,.14)}
+.bcard.bad{border-color:#D9A7A0}
+.cfold{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:.65rem .9rem}
+.cfold:focus-visible{outline:3px solid var(--warn)}
+.ctop{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.ctop b{font-family:var(--serif);font-size:1.08rem}
+.cno{font-family:var(--mono);font-size:.78rem;color:var(--sub);min-width:1.6rem}
+.tab-cat{font-size:.76rem;font-weight:700;background:var(--main);color:#E9C27A;padding:.15rem .6rem;border-radius:.35rem .35rem 0 0;margin-top:-.65rem;padding-top:.4rem}
+.st{font-size:.78rem;font-weight:700;padding:.12rem .5rem;border-radius:1rem;background:#EEE8DA}
+.st-done{background:#DCEBDD;color:#2C5E36}.st-err{background:#F4D9D5;color:#8E2A22}.st-run{background:#FFF0D0;color:#7A5410}.st-saved{background:#1F2C3F;color:#F3EBD8}
+.chips{display:flex;flex-wrap:wrap;gap:.3rem;padding:0 .9rem .5rem}
+.wchip{font-size:.76rem;background:#FFF0D0;color:#7A5410;border-radius:.3rem;padding:.05rem .45rem}
+.wchip.bad{background:#F4D9D5;color:#8E2A22}
+.cbody{display:grid;grid-template-columns:minmax(0,22rem) minmax(0,1fr);gap:1rem;padding:.2rem .9rem .9rem;border-top:1px dashed #DDD5C3}
+.pic img{display:block;width:100%;border-radius:.4rem;border:1px solid #DDD5C3;background:#fff;margin-top:.7rem;transition:transform .25s}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(11rem,100%),1fr));gap:.45rem .7rem;margin-top:.6rem}
+.fields .wide{grid-column:1/-1}
+.fields .fld input,.fields .fld select{min-height:2.3rem}
+.raw{margin-top:.6rem}
+.raw summary{cursor:pointer;font-size:.85rem;font-weight:700;color:var(--sub)}
+.raw pre{white-space:pre-wrap;background:#F3EEE2;border-radius:.4rem;padding:.6rem;font-size:.82rem;max-height:16rem;overflow:auto}
+.inrow{display:flex;gap:.4rem;margin-top:.15rem}
+.inrow .btn{white-space:nowrap}
+.inrow input{flex:1 1 auto;margin-top:0!important;font-family:var(--mono)!important;font-size:.88rem}
+.ck{display:flex;gap:.45rem;align-items:flex-start;font-weight:700;font-size:.88rem;padding-top:1.4rem}
+.ck input{width:1.15rem;height:1.15rem;margin-top:.2rem;flex:none}
+code{background:#EEE8DA;padding:.05rem .35rem;border-radius:.3rem;font-family:var(--mono);font-size:.85em}
+.fld textarea{font-family:var(--mono);font-size:.85rem}
+@media (max-width:700px){.cbody{grid-template-columns:1fr}.ck{padding-top:.2rem}.inrow{flex-wrap:wrap}.inrow .btn{flex:1 1 auto}}
+
+/* 登入序號閘門（複製自 tool-scaffold 六件套） */
+#entryGate{position:fixed;inset:0;z-index:3200;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;background:var(--main)}
+#entryGate.hidden{display:none}
+body:has(#entryGate:not(.hidden)){overflow:hidden}
+.gate-box{background:var(--paper);color:var(--ink);border-radius:.8rem;box-shadow:0 18px 40px rgba(0,0,0,.4);padding:1.6rem 1.3rem 1.2rem;width:470px;max-width:calc(100% - 16px);text-align:center;margin:auto}
+.gate-box h2{font-family:var(--serif);font-size:1.45rem;color:var(--main);margin-bottom:.3rem}
+.gate-desc{font-size:.9rem;color:var(--sub);margin:.3rem 0 .7rem}
+.gate-row{display:flex;gap:.35rem;margin:.5rem 0}
+#entryGateSerial{flex:1 1 0;min-width:0;min-height:3rem;font-weight:700;text-align:center;padding:.3rem .5rem;border:2px solid var(--line);border-radius:.5rem;background:#fff;color:#111;letter-spacing:.06em}
+#btnEntryGateToggle{flex:none;font-size:.8rem;padding:0 .6rem}
+#btnEntryGateConfirm{width:100%;min-height:3rem;font-size:1.05rem}
+.gate-foot{font-size:.76rem;color:var(--sub);margin:.8rem 0 0}
+.gate-free{margin-top:.9rem;padding:.7rem .75rem;border:2px dashed var(--warn);border-radius:.5rem;background:#FFFBE0}
+.gate-free .gf-t{font-weight:900;font-size:.95rem}
+.gate-free .gf-code{display:inline-block;margin:.35rem 0;font:900 1.25rem/1.2 var(--mono);letter-spacing:.08em;background:#fff;border:1.5px solid var(--line);border-radius:.4rem;padding:.25rem .7rem;user-select:all;color:#111}
+.lic{display:inline-block;font-size:.8rem;font-weight:700;padding:.2rem .6rem;border-radius:.5rem;border:2px solid var(--line);margin-top:.55rem;overflow-wrap:anywhere}
+.lic.ok{color:#14632F;border-color:#14632F;background:#E6F4E9}
+.lic.bad{color:#A32019;border-color:#A32019;background:#FBE9E7}
+#entryGateHeadcount:empty{display:none}
+.lictop small{font-size:.75rem;color:var(--sub);margin-left:.1rem}
+.lictop.soon{border-color:var(--bad);color:var(--bad)}
+@media print{#entryGate{display:none!important}}
+.bar .lictop{color:var(--on-main)}
+.bar .lictop small{color:#C9BFA8}
 @media (max-width:600px){.bar h1{font-size:1.4rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}#marqueeTrack{animation-duration:90s!important}}
 @media print{
   @page{size:A4;margin:12mm}
   html{font-size:11px}
   body{background:#fff;padding:0}
-  #marqueeBar,.noprint,.tabs,.toast,#modal,.foot,.bar,.warn-line,.btns{display:none!important}
+  #marqueeBar,.noprint,.tabs,.toast,#modal,.foot,.bar,.warn-line,.btns,.drop,.step,#runBox,#outBox,.panel[data-p="about"]{display:none!important}
+  .bcard{break-inside:avoid;box-shadow:none}
   #app{max-width:none;padding:0}
   .print-head{display:block;margin-bottom:.5rem}
   .print-head h1{font-family:var(--serif);font-size:1.6rem;color:var(--main)}
@@ -111,11 +194,31 @@ h1,h2,h3{margin:0;line-height:1.3}
 </style>
 </head>
 <body>
+<div id="entryGate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="gate-box">
+    <h2 id="gateTitle">名片掃描整理器</h2>
+    <p class="gate-desc">請輸入登入序號，再按「確認」。這台裝置會記住，之後不用再輸入。登入後畫面上方會顯示序號的到期日。</p>
+    <div class="gate-row">
+      <input type="password" id="entryGateSerial" placeholder="請輸入登入序號" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="登入序號">
+      <button class="btn alt" type="button" id="btnEntryGateToggle" aria-pressed="false" aria-label="顯示序號">👁 顯示</button>
+    </div>
+    <button class="btn" type="button" id="btnEntryGateConfirm">確認</button>
+    <span id="entryGateStatus" class="lic" role="status">尚未驗證</span>
+    <div><span id="entryGateHeadcount" class="lic" aria-live="polite"></span></div>
+    <div class="gate-free" id="gateFree">
+      <div class="gf-t">🎁 免費試用序號</div>
+      <div class="gf-code" id="gateFreeCode"></div>
+      <div class="btns" style="justify-content:center;margin-top:.35rem"><button class="btn" type="button" id="btnGateFree">用免費序號登入</button><button class="btn alt" type="button" id="btnGateFreeCopy">複製序號</button></div>
+    </div>
+    <p class="gate-foot">沒有序號？請洽課程講師或主辦單位｜<a href="manual.html" target="_blank" rel="noopener">📖 操作手冊</a></p>
+  </div>
+</div>
 <div id="marqueeBar"><div id="marqueeTrack"></div></div>
 <main id="app"></main>
 <div id="modal" role="dialog" aria-modal="true" aria-label="對話框"><div id="modalBox"></div></div>
 <noscript>這個工具需要開啟 JavaScript 才能使用。</noscript>
 <script src="data.js"></script>
+<script src="xlsx.js"></script>
 <script src="watermark.js"></script>
 <script src="ai.js"></script>
 <script src="app.js"></script>
