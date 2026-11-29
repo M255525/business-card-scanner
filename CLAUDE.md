@@ -2,6 +2,8 @@
 
 批次上傳名片照片 → 逐張辨識（瀏覽器內 Tesseract.js 中英文 OCR，或使用者自己的 AI 金鑰看圖）→ `data.js` 規則拆成 18 個欄位＋判斷產業類別 → 逐張校對 → **本機伺服器 `server.py` 寫進使用者指定路徑的 Excel**（附加、去重、各類別工作表、分類統計、名片照片另存＋超連結）。沒開伺服器（例如 GitHub Pages 線上版）時改成下載 xlsx／CSV。2026-11-29 由 tool-scaffold 建立，使用者要求「標準五件套＋序號登入，參考講義出題試卷工坊」。
 
+- **2026-11-29 已上線** <https://m255525.github.io/business-card-scanner/>（`publish.mjs`：建 repo＋push → 開 Pages → 補 master 部署規則 → workflow_dispatch）。程式牆 `REPO_META`、github-dashboard、AI 工具導航已登記。改版後升 `service-worker.js` 的 `CACHE_NAME` 再 push。
+
 ## 執行
 - 本機版：`python server.py`（或雙擊 `啟動名片掃描.bat`）→ http://127.0.0.1:8913/ 。只用標準庫＋openpyxl。`--port`、`--no-browser`。程式牆 `LOCAL_APPS` 是 `kind:'server'`、`cmd: python server.py --no-browser`；`.claude/launch.json` 也是跑 server.py。
 - 線上版：GitHub Pages（只有下載，沒有寫入指定路徑）。網頁只在 hostname 是 127.0.0.1／localhost 時才 `ping` 伺服器。
