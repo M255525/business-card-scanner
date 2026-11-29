@@ -15,6 +15,7 @@
 - 寫入：讀「名片總表」（用表頭對欄位，**使用者自己加的欄位保留**）→ 依 `dup_key`（Email → 手機 → 姓名＋公司，與 `data.js` 的 `dupKey` 相同）略過或更新 → 重建「名片總表」「分類統計」「類別-○○」（使用者自己的其他工作表不動）→ 先存 `.tmp` 再 `os.replace`。Excel 開著時回「請先關閉」。電話、統編、分機設文字格式。照片存 Excel 旁 `名片圖檔/日期_姓名_公司.jpg`。
 - 設定檔 `server_config.json`（gitignore）記上次路徑；測試用環境變數 `BCS_CONF` 指到暫存檔。
 - **欄位順序 `FIELDS` 兩邊要一致**（`data.js` 與 `server.py`）。
+- **常用儲存路徑**（2026-11-29 使用者要求「增加儲存路徑，但原路徑可以修改」）：`server_config.json` 的 `paths`（最多 20 筆，不分大小寫去重），`POST /api/paths {paths}` 整份覆寫；`/api/save` 成功時新路徑自動加在最後（已有的不改順序）；`ping` 回 `paths` 與 `def`（預設路徑），瀏覽器 `S.path` 是空的或等於預設時才改用伺服器記的上次路徑。畫面 `#pathsBox` 下拉選了填進 `#xPath`，`#xPath` 照樣可改；改路徑時只重畫 `#pathsBox`（焦點不跑）。使用者本機設定檔已預設 OneDrive「文件」資料夾的 `名片整理.xlsx`（只在本機、不進 git）。
 
 ## 規則（data.js，改了跑 `node tools/test_engine.mjs`，2058 項）
 - `normText`：全形轉半形、黏回 OCR 拆開的中文字與「中文 數字」。`parse`：Email、統編、LINE、網址、電話（看前面的標籤：手機／Tel／Fax，沒標籤 09 開頭＝手機）、分機、地址 → 剩下的找公司（`COMPANY_RE`）、「姓名＋職稱」同一行（含 OCR 認錯姓氏時用完整職稱字切）、部門＋職稱、姓名（姓氏表＋複姓）、英文姓名，其他進備註。
