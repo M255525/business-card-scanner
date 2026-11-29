@@ -41,4 +41,5 @@
 ## 測試
 - `node tools/test_engine.mjs`：手算案例（全部虛構名片）＋2000 組亂數文字不丟例外。
 - `python tools/e2e_bcs.py [截圖資料夾]`：自己起 server.py（port 8923，設定與 Excel 都在暫存資料夾），**真的從 jsDelivr 下載 Tesseract 辨識 `tools/samples/` 的 3 張程式自繪虛構名片**；閘門、寫入新建／略過／更新、工作表、文字格式電話、照片連結、瀏覽器 xlsx／CSV、AI 假回應、貼上 AI 回覆、重複提醒、沒伺服器（另開 `service_workers='block'` 環境，SW 轉發的請求 Playwright 攔不到）、擋外部 Origin、備份還原、390px。2026-11-29 74 項全過。
+- `python tools/e2e_mobile.py [截圖資料夾]`：手機尺寸（Chromium 模擬 iPhone 13／Pixel 7／iPhone SE），只起靜態伺服器 port 8924＝線上版情境：沒有橫向捲動、拍照 input、只能下載的說明、iPhone 13 實際辨識＋下載 xlsx；閘門第一次打開是灰色提示（`gateLock(…, null, true)`），空白按確認才紅字。2026-11-29 20 項全過；**實體手機與 iOS Safari 未實測**。
 - 樣本圖 `python tools/make_samples.py` 重產。真實手機拍的名片辨識率未實測。

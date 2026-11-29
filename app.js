@@ -486,9 +486,9 @@ function gateUnlock(l){
   var first = !gateOpen; gateOpen = true; showLicTop();
   if(first && !lsGet('warnSeen')){ lsSet('warnSeen', '1'); showWarn(); }   // 首訪警語在第一次解鎖後才跳
 }
-function gateLock(text, l){
+function gateLock(text, l, hint){   // hint＝還沒按確認的提示（灰字），不是錯誤
   gateOpen = false; LICINFO = null; showLicTop();
-  gateStatus('bad', '✗ ' + text); gateHead(l && l.reason === 'headcount_exceeded' ? l : null);
+  if(hint) gateStatus('', text); else gateStatus('bad', '✗ ' + text); gateHead(l && l.reason === 'headcount_exceeded' ? l : null);
   closeModal(); $('entryGate').classList.remove('hidden');
 }
 function gateRun(serial, renew){
@@ -502,7 +502,7 @@ function gateRun(serial, renew){
 function gateLogout(){
   var s = rawGet(SERIAL_KEY);
   if(s && navigator.sendBeacon){ try{ navigator.sendBeacon(LICENSE_CHECK_URL, new Blob([JSON.stringify({serial:s, sheet:LICENSE_SHEET, clientId:clientId(), release:true})], {type:'text/plain'})); }catch(e){} }
-  rawDel(SERIAL_KEY); $('entryGateSerial').value = ''; gateLock('已登出，請輸入登入序號');
+  rawDel(SERIAL_KEY); $('entryGateSerial').value = ''; gateLock('已登出，請輸入登入序號', null, true);
 }
 function initGate(){
   var input = $('entryGateSerial'), btn = $('btnEntryGateConfirm');
@@ -516,7 +516,7 @@ function initGate(){
     $('btnGateFreeCopy').onclick = function(){ var b = this; function done(){ b.textContent = '已複製 ✓'; setTimeout(function(){ b.textContent = '複製序號'; }, 2000); } if(navigator.clipboard) navigator.clipboard.writeText(FREE_SERIAL).then(done, done); else done(); };
   } else $('gateFree').hidden = true;
   input.value = rawGet(SERIAL_KEY) || '';
-  if(input.value){ gateStatus('', '驗證中…'); gateRun(input.value, false); } else gateLock(REASON_LABEL.missing_serial);
+  if(input.value){ gateStatus('', '驗證中…'); gateRun(input.value, false); } else gateLock(FREE_SERIAL ? '請輸入登入序號，或用下面的免費試用序號' : '請輸入登入序號', null, true);
   setInterval(function(){ var s = rawGet(SERIAL_KEY); if(s && gateOpen) gateRun(s, true); }, RECHECK_MS);
 }
 /* ---------- 啟動 ---------- */
