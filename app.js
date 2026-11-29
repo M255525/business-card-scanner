@@ -17,13 +17,13 @@ var COUNTER = 'https://visitor-badge.laobi.icu/badge?page_id=m255525.businesscar
 var TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 var standalone = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-var TABS = [['main', '📇 掃描名片'], ['about', '說明']];
+var TABS = [['main', '📇 掃描名片'], ['query', '🔎 查詢名片'], ['about', '說明']];
 var V = {tab:lsGet('tab') || 'main', busy:false, stop:false, server:null, prog:''};
 if(!TABS.some(function(t){ return t[0] === V.tab; })) V.tab = 'main';
 
 /* ---------- 資料 ---------- */
 // S＝設定（存瀏覽器）；CARDS＝這一批名片（只在記憶體）
-function defaults(){ return {path:'', method:'ocr', relation:'', tags:'', mode:'skip', byCat:true, saveImg:true, open:-1}; }
+function defaults(){ return {path:'', method:'ocr', relation:'', tags:'', mode:'skip', byCat:true, saveImg:true, open:-1, qDir:'', qSub:false, qMerge:true}; }
 function load(){ var s = lsJson('state', null); var d = defaults(); if(s && typeof s === 'object') Object.keys(d).forEach(function(k){ if(s[k] !== undefined) d[k] = s[k]; }); return d; }
 var S = load();
 function save(){ lsSet('state', JSON.stringify(S)); }
@@ -43,6 +43,7 @@ function render(){
     '<br><img src="' + COUNTER + '" alt="訪客次數" height="20" loading="lazy" style="vertical-align:middle;margin-top:.4rem"></footer>';
   $('app').innerHTML = h;
   $('panel-main').innerHTML = mainHTML();
+  $('panel-query').innerHTML = queryHTML(); qAll();
   $('panel-about').innerHTML = aboutHTML();
   srvChip(); refresh(); bindDrop(); if(typeof showLicTop === 'function') showLicTop();
 }
@@ -137,7 +138,7 @@ function savePaths(list, msg){
   return api('/api/paths', {paths:list}).then(function(j){ V.server.paths = j.paths; pathsRefresh(); checkPath(); if(msg) toast(msg); }, function(e){ toast('❌ ' + e.message); });
 }
 function aboutHTML(){
-  return '<div class="card"><h3>這是什麼</h3><p>把一疊名片拍照或掃描後一次丟進來，工具會逐張讀出文字，自動拆成姓名、公司、職稱、電話、手機、Email、地址、統一編號等欄位，並依公司名稱判斷產業類別，校對後寫進你指定路徑的 Excel（總表＋各類別工作表＋統計）。</p>' +
+  return '<div class="card"><h3>這是什麼</h3><p>把一疊名片拍照或掃描後一次丟進來，工具會逐張讀出文字，自動拆成姓名、公司、職稱、電話、手機、Email、地址、統一編號等欄位，並依公司名稱判斷產業類別，校對後寫進你指定路徑的 Excel（總表＋各類別工作表＋統計）。之後可以在「🔎 查詢名片」讀進一個資料夾裡的名片 Excel，用姓名、公司、電話等關鍵字找人、撥號、存進通訊錄。</p>' +
     '<h3>兩種辨識方式</h3><ul><li><b>本機文字辨識</b>：在瀏覽器裡用開源的 Tesseract 讀字，免金鑰、圖片不上傳；名片花俏、字小或拍歪時錯字較多。</li><li><b>AI 看圖</b>：用你自己的 AI 金鑰（Gemini、OpenAI、Claude…），通常準很多；圖片會傳給你選的 AI 服務。</li></ul>' +
     '<h3>分類規則</h3><p class="small">產業類別是依公司名稱、職稱與名片文字裡的關鍵字計分（自訂的經驗法則，不是官方行業分類），每張都可以自己改。欄位拆解也是規則判斷，<b>寫入前請逐張校對</b>。</p>' +
     '<p class="small">詳細步驟請看 <a href="manual.html">📖 操作手冊</a>。</p></div>';
@@ -258,7 +259,7 @@ function api(path, body){
 }
 function ping(quiet){
   if(location.protocol === 'file:' || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)){ V.server = null; srvChip(); outRefresh(); return; }
-  api('/api/ping').then(function(j){ V.server = j; if(!S.path || samePath(S.path, j.def)){ S.path = j.path; save(); } srvChip(); outRefresh(); checkPath(); if(!quiet) toast('已連上本機伺服器'); }, function(){ V.server = null; srvChip(); outRefresh(); if(!quiet) toast('找不到本機伺服器，請執行 python server.py'); });
+  api('/api/ping').then(function(j){ V.server = j; if(!S.path || samePath(S.path, j.def)){ S.path = j.path; save(); } srvChip(); outRefresh(); checkPath(); qSrcRefresh(); if(!quiet) toast('已連上本機伺服器'); }, function(){ V.server = null; srvChip(); outRefresh(); qSrcRefresh(); if(!quiet) toast('找不到本機伺服器，請執行 python server.py'); });
 }
 var chkT;
 function checkPath(){
@@ -283,6 +284,155 @@ function writeExcel(){
     toast('已寫入 Excel');
   }, function(e){ V.busy = false; refresh(); $('writeMsg').textContent = '❌ ' + e.message; });
 }
+/* ---------- 🔎 查詢名片：讀一個資料夾裡的 Excel／CSV 來查（只讀不改；讀進來的資料只在記憶體） ----------
+   有本機伺服器：輸入資料夾路徑，server.py 讀（可含子資料夾、看名片照片、在檔案總管打開）。
+   沒有伺服器（線上版、手機）：從這台裝置選檔案或整個資料夾，在瀏覽器裡讀（xlsx.js 的 readWorkbook）。 */
+var Q = {recs:[], all:[], files:[], folder:'', from:'', busy:false, q:'', flt:{}, sort:'', shown:50, open:-1};
+var Q_EXT = /\.(xlsx|xlsm|csv)$/i;
+function qList(){ return S.qMerge ? Q.all : Q.recs; }
+function dirOf(p){ return String(p || '').replace(/[\\/][^\\/]*$/, ''); }
+function qFolders(){
+  var o = [], add = function(d){ if(d && !o.some(function(x){ return samePath(x, d); })) o.push(d); };
+  add(S.qDir); add(dirOf(S.path)); ((V.server && V.server.paths) || []).forEach(function(p){ add(dirOf(p)); });
+  return o.slice(0, 8);
+}
+function queryHTML(){
+  return '<div class="step"><span class="no">1</span><h3>選要查的資料</h3></div>' +
+    '<div class="card" id="qSrcBox"></div>' +
+    '<div class="step"><span class="no">2</span><h3>查詢</h3><span class="sp"></span><span id="qSum" class="small"></span></div>' +
+    '<div class="card" id="qBar"></div>' +
+    '<div id="qList" class="deck"></div>';
+}
+function qSrcHTML(){
+  var h = '';
+  if(V.server){
+    var fl = qFolders();
+    h += '<label class="fld">放名片 Excel 的資料夾（會讀裡面所有 .xlsx／.csv，只讀不改）<div class="inrow"><input type="text" id="qDir" data-q="qDir" value="' + esc(S.qDir || dirOf(S.path)) + '" placeholder="C:\\Users\\你\\Documents\\名片資料" spellcheck="false"><button class="btn alt" data-act="qPickDir">📁 選資料夾</button></div></label>' +
+      (fl.length ? '<div class="qdirs small">常用：' + fl.map(function(d){ return '<button class="qdir" data-qdir="' + esc(d) + '" title="' + esc(d) + '">' + esc(d.split(/[\\/]/).slice(-2).join('\\')) + '</button>'; }).join('') + '</div>' : '') +
+      '<div class="btns"><label class="ck"><input type="checkbox" data-q="qSub"' + (S.qSub ? ' checked' : '') + '> 子資料夾也一起讀</label><button class="btn" data-act="qLoad"' + (Q.busy ? ' disabled' : '') + '>🔄 讀取這個資料夾</button></div>' +
+      '<p class="small qor">或從這台裝置選檔案：</p>';
+  } else {
+    h += '<p class="small">選這台裝置上的名片 Excel（.xlsx）或 CSV，可以一次選很多個或整個資料夾。檔案在瀏覽器裡讀，<b>不會上傳</b>；關掉網頁就清掉。' + (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? '' : '<br>在電腦上開本機版（<code>python server.py</code>）可以直接輸入資料夾路徑、看名片照片。') + '</p>';
+  }
+  h += '<div class="btns" style="margin-top:.3rem"><button class="btn' + (V.server ? ' alt' : '') + '" data-act="qPickFiles">📄 選 Excel／CSV 檔</button><button class="btn alt" data-act="qPickFolder">📂 選整個資料夾</button>' +
+    (Q.files.length ? '<button class="btn alt" data-act="qClear">🗑 清除讀進來的資料</button>' : '') + '</div>' +
+    '<input type="file" id="qPick" accept=".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" multiple hidden><input type="file" id="qPickDirIn" webkitdirectory multiple hidden>';
+  h += '<div id="qStatus">' + qStatusHTML() + '</div>';
+  return h;
+}
+function qStatusHTML(){
+  if(Q.busy) return '<p class="small">⏳ 讀取中…</p>';
+  if(!Q.files.length) return Q.from ? '<p class="small">' + esc(Q.from) + '</p>' : '';
+  var okF = Q.files.filter(function(f){ return f.n > 0; }).length, ppl = Q.all.length;
+  return '<p class="qok">✅ 讀了 <b>' + Q.files.length + '</b> 個檔（' + okF + ' 個有名片）、<b>' + Q.recs.length + '</b> 筆名片' + (ppl !== Q.recs.length ? '，合併同一人後 <b>' + ppl + '</b> 人' : '') + '</p>' +
+    (Q.folder ? '<p class="small num">' + esc(Q.folder) + (Q.more ? '（檔案太多，只讀前 300 個）' : '') + '</p>' : '') +
+    '<details class="raw"><summary>看每個檔讀到什麼</summary><ul class="small qfiles">' + Q.files.map(function(f){
+      return '<li><span class="num">' + esc(f.file) + '</span>：' + (f.err ? '<span class="bad-t">❌ ' + esc(f.err) + '</span>' : f.n ? f.n + ' 筆' + (f.sheets.length ? '（' + esc(f.sheets.join('、')) + '）' : '') : '<span class="bad-t">沒有名片表（找不到「姓名」「公司」「Email」這類表頭）</span>') + '</li>';
+    }).join('') + '</ul></details>';
+}
+function qSrcRefresh(){ var b = $('qSrcBox'); if(b) b.innerHTML = qSrcHTML(); }
+function qBarHTML(){
+  if(!Q.recs.length) return '<p class="small">先在上面讀取名片 Excel，就可以用姓名、公司、職稱、電話、Email、地址、標籤…查詢。</p>';
+  var fc = D.facets(qList());
+  function sel(k, label, list){ return list.length ? '<label class="fld">' + label + '<select data-qf="' + k + '"><option value="">全部</option>' + list.map(function(v){ return '<option' + (Q.flt[k] === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></label>' : ''; }
+  return '<label class="fld">關鍵字（空白隔開＝都要符合；電話可以只打數字）<input type="search" id="qInput" value="' + esc(Q.q) + '" placeholder="例如：王小明、晨光、0912345678、經理 台北" autocomplete="off" enterkeyhint="search"></label>' +
+    '<div class="row qrow" style="margin-top:.5rem">' + sel('category', '產業類別', fc.category) + sel('relation', '關係', fc.relation) + sel('tag', '標籤', fc.tag) + (fc.file.length > 1 ? sel('file', '來源檔案', fc.file) : '') +
+    '<label class="fld">排序<select data-qsort>' + opt([['', '照檔案順序'], ['name', '姓名'], ['company', '公司'], ['new', '最近建立的在前']], Q.sort) + '</select></label></div>' +
+    '<div class="btns"><label class="ck"><input type="checkbox" data-q="qMerge"' + (S.qMerge ? ' checked' : '') + '> 同一人（Email／手機／姓名＋公司相同）合併成一筆</label><button class="btn alt sm" data-act="qReset">清除條件</button><button class="btn alt sm" data-act="qDlx">⬇ 查詢結果 xlsx</button><button class="btn alt sm" data-act="qDlc">⬇ CSV</button></div>';
+}
+function qBarRefresh(){ var b = $('qBar'); if(b) b.innerHTML = qBarHTML(); }
+function qResult(){
+  var r = D.search(qList(), Q.q, Q.flt);
+  if(Q.sort === 'name') r = r.slice().sort(function(a, b){ return (a.f.name || a.f.nameEn || '\uffff').localeCompare(b.f.name || b.f.nameEn || '\uffff', 'zh-Hant'); });
+  if(Q.sort === 'company') r = r.slice().sort(function(a, b){ return (a.f.company || '\uffff').localeCompare(b.f.company || '\uffff', 'zh-Hant'); });
+  if(Q.sort === 'new') r = r.slice().sort(function(a, b){ return String(b.created).localeCompare(String(a.created)); });
+  return r;
+}
+// 把關鍵字標黃（先切再跳脫，避免標到 HTML）
+function hl(text, toks){
+  text = String(text == null ? '' : text); if(!toks.length || !text) return esc(text);
+  var re = new RegExp('(' + toks.map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'ig'), out = '', last = 0, m;
+  while((m = re.exec(text))){ if(!m[0]) { re.lastIndex++; continue; } out += esc(text.slice(last, m.index)) + '<mark>' + esc(m[0]) + '</mark>'; last = re.lastIndex; }
+  return out + esc(text.slice(last));
+}
+function telHref(p){ return 'tel:' + String(p).replace(/[^\d+]/g, ''); }
+function qListRefresh(){
+  var box = $('qList'); if(!box) return;
+  if(!Q.recs.length){ box.innerHTML = ''; $('qSum').textContent = ''; return; }
+  var res = qResult(), toks = D.qTokens(Q.q);
+  Q.res = res;
+  $('qSum').textContent = '找到 ' + res.length + (S.qMerge ? ' 人' : ' 筆') + (res.length > Q.shown ? '（先顯示 ' + Q.shown + '）' : '');
+  if(!res.length){ box.innerHTML = '<div class="card"><p>找不到符合的名片。可以少打幾個字、把篩選改回「全部」，或確認有沒有讀對資料夾。</p></div>'; return; }
+  box.innerHTML = res.slice(0, Q.shown).map(function(x, i){
+    var f = x.f, open = Q.open === i;
+    var phones = [];
+    String(f.mobile || '').split(' / ').forEach(function(p){ if(p) phones.push('<a class="qact" href="' + telHref(p) + '">📱 ' + hl(p, toks) + '</a>'); });
+    String(f.tel || '').split(' / ').forEach(function(p){ if(p) phones.push('<a class="qact" href="' + telHref(p) + (f.ext ? ',' + esc(f.ext) : '') + '">☎ ' + hl(p, toks) + (f.ext ? ' #' + esc(f.ext) : '') + '</a>'); });
+    var h = '<article class="bcard qcard' + (open ? ' open' : '') + '"><button class="cfold" data-qopen="' + i + '" aria-expanded="' + open + '"><div class="ctop"><b>' + hl(f.name || f.nameEn || '（沒有姓名）', toks) + '</b>' + (f.name && f.nameEn ? '<span class="small">' + hl(f.nameEn, toks) + '</span>' : '') + '<span class="sp"></span>' + (f.category ? '<span class="tab-cat">' + esc(f.category) + '</span>' : '') + '</div>' +
+      '<div class="qline">' + hl([f.company, f.dept, f.title].filter(Boolean).join('・'), toks) + '</div></button>' +
+      '<div class="qacts">' + phones.join('') + (f.email ? '<a class="qact" href="mailto:' + esc(f.email) + '">✉ ' + hl(f.email, toks) + '</a>' : '') +
+        '<button class="qact" data-qcopy="' + i + '">📋 複製</button><button class="qact" data-qvcf="' + i + '">📇 存到通訊錄</button></div>';
+    if(open){
+      var rows = D.FIELDS.filter(function(fd){ return f[fd[0]]; }).map(function(fd){ return '<tr><th>' + fd[1] + '</th><td>' + hl(f[fd[0]], toks) + '</td></tr>'; }).join('') +
+        Object.keys(x.extra).map(function(k){ return '<tr><th>' + esc(k) + '</th><td>' + hl(x.extra[k], toks) + '</td></tr>'; }).join('') +
+        (x.created ? '<tr><th>建立時間</th><td class="num">' + esc(x.created) + '</td></tr>' : '') + (x.updated ? '<tr><th>更新時間</th><td class="num">' + esc(x.updated) + '</td></tr>' : '');
+      var img = x.img && V.server && /^([a-zA-Z]:[\\/]|\\\\)/.test(x.img) ? '<img class="qimg" src="/api/img?path=' + encodeURIComponent(x.img) + '" alt="名片照片" loading="lazy" onerror="this.remove()">' : '';
+      h += '<div class="qbody">' + img + '<div class="tblwrap"><table class="qtbl">' + rows + '</table></div>' +
+        '<p class="small qsrc">來源：' + x.src.map(function(z){ return '<span class="num">' + esc(z.file) + (z.sheet && z.sheet !== z.file ? '›' + esc(z.sheet) : '') + ' 第 ' + z.row + ' 列</span>' + (V.server && z.path ? ' <button class="qact sm" data-qreveal="' + esc(z.path) + '">📂 打開位置</button>' : ''); }).join('；') + '</p></div>';
+    }
+    return h + '</article>';
+  }).join('') + (res.length > Q.shown ? '<div class="btns"><button class="btn alt" data-act="qMore">再顯示 50 筆（還有 ' + (res.length - Q.shown) + '）</button></div>' : '');
+}
+function qAll(){ qSrcRefresh(); qBarRefresh(); qListRefresh(); }
+// items: [{file, path, dir, sheets:[{name, rows}], error}]
+function qBuild(items, folder, more){
+  var recs = [], files = [];
+  items.forEach(function(it){
+    var fi = {file:it.file, n:0, sheets:[], err:it.error || ''};
+    (it.sheets || []).forEach(function(sh){
+      var t = D.tableToRecords(sh.rows, {file:it.file, sheet:sh.name});
+      if(!t.ok) return;
+      t.recs.forEach(function(r){
+        r.src[0].path = it.path || '';
+        if(r.img && it.dir && !/^([a-zA-Z]:[\\/]|\\\\|https?:)/.test(r.img)) r.img = it.dir + '\\' + r.img.replace(/\//g, '\\');
+      });
+      if(t.recs.length){ fi.n += t.recs.length; fi.sheets.push(sh.name); recs = recs.concat(t.recs); }
+    });
+    files.push(fi);
+  });
+  Q.recs = recs; Q.all = D.mergeRecords(recs); Q.files = files; Q.folder = folder || ''; Q.more = !!more; Q.busy = false; Q.open = -1; Q.shown = 50; Q.flt = {};
+  Q.from = items.length ? '' : '這裡沒有 .xlsx 或 .csv 檔';
+  qAll();
+  toast(recs.length ? '讀到 ' + recs.length + ' 筆名片' : (items.length ? '這些檔案裡沒有名片表' : '沒有找到 Excel／CSV 檔'));
+}
+function qLoad(){
+  var d = (S.qDir || dirOf(S.path) || '').trim(); if(!d){ toast('請先輸入資料夾路徑'); return; }
+  Q.busy = true; qSrcRefresh();
+  api('/api/folder', {folder:d, sub:!!S.qSub}).then(function(j){ S.qDir = j.folder; save(); qBuild(j.files, j.folder, j.more); }, function(e){ Q.busy = false; Q.from = '❌ ' + e.message; Q.files = []; qSrcRefresh(); });
+}
+function qReadFiles(list){
+  var fs = Array.prototype.filter.call(list || [], function(f){ return Q_EXT.test(f.name) && !/^~\$/.test(f.name); }).slice(0, 300);
+  var xls = Array.prototype.some.call(list || [], function(f){ return /\.xls$/i.test(f.name); });
+  if(!fs.length){ toast(xls ? '舊版 .xls 讀不了，請在 Excel 另存成 .xlsx' : '沒有選到 .xlsx 或 .csv 檔'); return; }
+  Q.busy = true; qSrcRefresh();
+  Promise.all(fs.map(function(f){
+    var item = {file:f.webkitRelativePath || f.name, sheets:[]};
+    return f.arrayBuffer().then(function(buf){
+      if(/\.csv$/i.test(f.name)) return [{name:f.name, rows:BCSX.parseCsv(BCSX.decodeCsv(new Uint8Array(buf)))}];
+      return BCSX.readWorkbook(buf, D.pickSheets);
+    }).then(function(sh){ item.sheets = sh; return item; }, function(e){ item.error = e.message || '打不開'; return item; });
+  })).then(function(items){ qBuild(items, '', false); });
+}
+function qDownload(ext){
+  var res = Q.res || []; if(!res.length){ toast('沒有查詢結果可以下載'); return; }
+  var rows = [['編號'].concat(D.FIELDS.map(function(f){ return f[1]; }), ['來源'])].concat(res.map(function(x, i){ return [i + 1].concat(D.toRow(x.f), [x.src.map(function(z){ return z.file + (z.sheet && z.sheet !== z.file ? '›' + z.sheet : '') + ' 第' + z.row + '列'; }).join('；')]); }));
+  var name = '名片查詢結果-' + today() + '.' + ext;
+  if(ext === 'csv') download(name, BCSX.csvText(rows), 'text/csv;charset=utf-8');
+  else download(name, BCSX.workbook([{name:'查詢結果', rows:rows, widths:WID.concat([30])}]));
+  toast('已下載查詢結果（' + res.length + ' 筆）');
+}
+function qItem(i){ return Q.res && Q.res[+i]; }
+
 function copyText(text, msg){
   function fb(){ var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); toast(msg); }catch(e){ toast('複製失敗，請手動選取'); } ta.remove(); }
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ toast(msg); }, fb); else fb();
@@ -351,13 +501,18 @@ var ACT = {
   pickPath:function(){ var e = $('pathInfo'); if(e) e.textContent = '請到電腦上跳出的「另存新檔」視窗選位置（可能在其他視窗後面）…'; api('/api/pick', {path:S.path}).then(function(j){ if(j.path){ S.path = j.path; save(); $('xPath').value = j.path; } checkPath(); }, function(e){ toast('❌ ' + e.message); }); },
   openDir:function(){ api('/api/open', {path:S.path}).then(function(j){ if(!j.ok) toast('資料夾還不存在，寫入一次後就會建立'); }, function(e){ toast('❌ ' + e.message); }); },
   write:writeExcel, dlx:dlXlsx, dlc:dlCsv,
+  qLoad:qLoad, qPickFiles:function(){ $('qPick').click(); }, qPickFolder:function(){ $('qPickDirIn').click(); },
+  qPickDir:function(){ toast('請到電腦上跳出的「選擇資料夾」視窗選（可能在其他視窗後面）'); api('/api/pickdir', {folder:S.qDir || dirOf(S.path)}).then(function(j){ if(j.folder){ S.qDir = j.folder; save(); qSrcRefresh(); qLoad(); } }, function(e){ toast('❌ ' + e.message); }); },
+  qClear:function(){ Q.recs = []; Q.all = []; Q.files = []; Q.folder = ''; Q.from = ''; Q.res = []; Q.q = ''; Q.flt = {}; qAll(); toast('已清除讀進來的資料（檔案本身不受影響）'); },
+  qReset:function(){ Q.q = ''; Q.flt = {}; Q.sort = ''; Q.shown = 50; Q.open = -1; qBarRefresh(); qListRefresh(); },
+  qMore:function(){ Q.shown += 50; qListRefresh(); }, qDlx:function(){ qDownload('xlsx'); }, qDlc:function(){ qDownload('csv'); },
   pathAdd:function(){ var p = S.path.trim(); if(!p) return; savePaths(V.server.paths.concat([p]), '已加入常用儲存路徑'); },
   pathDel:function(){ savePaths(V.server.paths.filter(function(x){ return !samePath(x, S.path); }), '已從常用移除（檔案本身不會刪除）'); },
   logout:function(){ closeModal(); gateLogout(); },
   backup:function(){ download('名片掃描整理器設定-' + today() + '.json', JSON.stringify({app:'business-card-scanner', v:1, saved:new Date().toISOString(), state:S}, null, 1), 'application/json'); },
   restore:function(){ $('restoreFile').click(); },
   wipe:function(){ openModal('<h2>清除全部資料？</h2><p>這台裝置上記住的設定（Excel 路徑、辨識方式、AI 金鑰…）都會刪掉，畫面上的名片也會清空。已寫進 Excel 的檔案不受影響。</p><div class="vstack"><button class="btn red" data-act="wipeYes">確定清除</button><button class="btn alt" data-act="close">取消</button></div>'); },
-  wipeYes:function(){ ['state', 'ai', 'tab', 'fold', 'fsize'].forEach(lsDel); S = defaults(); CARDS = []; closeModal(); render(); ping(true); toast('已清除'); },
+  wipeYes:function(){ ['state', 'ai', 'tab', 'fold', 'fsize'].forEach(lsDel); S = defaults(); CARDS = []; Q.recs = []; Q.all = []; Q.files = []; Q.res = []; closeModal(); render(); ping(true); toast('已清除'); },
   install:function(){
     var m = ios ? '請按 Safari 下方的「分享」圖示，選「加入主畫面」。' : '請按瀏覽器網址列右側的安裝圖示，或右上角選單的「安裝應用程式／加到主畫面」。';
     if(window._dp){ window._dp.prompt(); window._dp.userChoice.then(function(){ window._dp = null; }); }
@@ -365,12 +520,17 @@ var ACT = {
   }
 };
 document.addEventListener('click', function(ev){
-  var el = ev.target.closest('[data-act],[data-tab],[data-fontsize],[data-open],[data-rot],[data-redo],[data-del],[data-paste],[data-pasteok]');
+  var el = ev.target.closest('[data-act],[data-tab],[data-fontsize],[data-open],[data-rot],[data-redo],[data-del],[data-paste],[data-pasteok],[data-qopen],[data-qcopy],[data-qvcf],[data-qreveal],[data-qdir]');
   if(!el){ if(ev.target.id === 'modal') closeModal(); return; }
   var ds = el.dataset;
   if(ds.act){ if(el.tagName === 'A') ev.preventDefault(); if(ACT[ds.act]) ACT[ds.act](); return; }
   if(ds.tab){ V.tab = ds.tab; lsSet('tab', V.tab); document.querySelectorAll('.tabs button').forEach(function(b){ b.setAttribute('aria-selected', b.dataset.tab === V.tab); }); document.querySelectorAll('.panel').forEach(function(s){ s.hidden = s.dataset.p !== V.tab; }); return; }
   if(ds.fontsize){ lsSet('fsize', ds.fontsize); applyView(); openSettings(); return; }
+  if(ds.qopen){ var qi = +ds.qopen; Q.open = Q.open === qi ? -1 : qi; qListRefresh(); return; }
+  if(ds.qcopy){ var qc = qItem(ds.qcopy); if(qc) copyText(D.contactText(qc.f), '已複製聯絡資料'); return; }
+  if(ds.qvcf){ var qv = qItem(ds.qvcf); if(qv){ download((qv.f.name || qv.f.nameEn || qv.f.company || '名片').replace(/[\\/:*?"<>|]/g, '_') + '.vcf', D.vcard(qv.f), 'text/vcard;charset=utf-8'); toast('已下載 vCard，打開它就能存進通訊錄'); } return; }
+  if(ds.qreveal){ api('/api/reveal', {path:ds.qreveal}).then(function(j){ if(!j.ok) toast('找不到這個檔案'); }, function(e){ toast('❌ ' + e.message); }); return; }
+  if(ds.qdir){ S.qDir = ds.qdir; save(); var qd = $('qDir'); if(qd) qd.value = ds.qdir; qLoad(); return; }
   if(ds.open){ var id = +ds.open; S.open = S.open === id ? -1 : id; refresh(); var a = document.querySelector('[data-card="' + id + '"]'); if(a && S.open === id) a.scrollIntoView({block:'nearest'}); return; }
   var c = cardById(ds.rot || ds.redo || ds.del || ds.paste || ds.pasteok);
   if(!c) return;
@@ -385,6 +545,10 @@ document.addEventListener('click', function(ev){
 });
 document.addEventListener('input', function(ev){
   var t = ev.target, ds = t.dataset;
+  if(t.id === 'qInput'){ Q.q = t.value; Q.shown = 50; Q.open = -1; qListRefresh(); return; }
+  if(ds.qf !== undefined){ Q.flt[ds.qf] = t.value; Q.shown = 50; Q.open = -1; qListRefresh(); return; }
+  if(ds.qsort !== undefined){ Q.sort = t.value; qListRefresh(); return; }
+  if(ds.q){ S[ds.q] = t.type === 'checkbox' ? t.checked : t.value.trim(); save(); if(ds.q === 'qMerge'){ Q.open = -1; Q.flt = {}; qBarRefresh(); qListRefresh(); } return; }
   if(t.id === 'pathSel'){ var pl = (V.server && V.server.paths) || [], pv = pl[+t.value]; if(t.value !== '' && pv){ S.path = pv; save(); $('xPath').value = pv; pathsRefresh(); checkPath(); } return; }
   if(ds.s){ S[ds.s] = t.type === 'checkbox' ? t.checked : t.value; save(); if(ds.s === 'path'){ checkPath(); pathsRefresh(); } if(ds.s === 'method') refreshMethod(); return; }
   if(ds.c){ var c = cardById(ds.c); if(c){ c.f[ds.k] = t.value; c.saved = ''; if(t.tagName === 'SELECT') refresh(); } }
@@ -395,6 +559,7 @@ document.addEventListener('change', function(ev){
   if(t.dataset.c && t.tagName === 'INPUT'){ var c = cardById(t.dataset.c); if(c && /mobile|tel|fax/.test(t.dataset.k)){ c.f[t.dataset.k] = D.clean(c.f)[t.dataset.k]; } refreshSoft(); }
   if(t.dataset.s === 'byCat' || t.dataset.s === 'saveImg' || t.dataset.s === 'mode'){ S[t.dataset.s] = t.type === 'checkbox' ? t.checked : t.value; save(); }
   if(t.id === 'pick' || t.id === 'pickDir' || t.id === 'cam'){ addFiles(t.files); t.value = ''; }
+  if(t.id === 'qPick' || t.id === 'qPickDirIn'){ qReadFiles(t.files); t.value = ''; }
 });
 function refreshMethod(){ var h = $('panel-main'); if(h){ var y = window.scrollY; h.innerHTML = mainHTML(); bindDrop(); refresh(); window.scrollTo(0, y); } }
 function refreshSoft(){ var y = window.scrollY, a = document.activeElement, id = a && a.id; refresh(); window.scrollTo(0, y); if(id && $(id)) $(id).focus(); }
@@ -406,9 +571,9 @@ function bindDrop(){
 }
 // 整頁也接受拖放，免得沒丟準就被瀏覽器打開圖片
 document.addEventListener('dragover', function(e){ e.preventDefault(); });
-document.addEventListener('drop', function(e){ if(!e.target.closest('#drop')){ e.preventDefault(); if(e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); } });
+document.addEventListener('drop', function(e){ if(!e.target.closest('#drop')){ e.preventDefault(); if(e.dataTransfer && e.dataTransfer.files.length){ if(V.tab === 'query') qReadFiles(e.dataTransfer.files); else addFiles(e.dataTransfer.files); } } });
 document.addEventListener('paste', function(e){ var f = Array.prototype.filter.call((e.clipboardData && e.clipboardData.files) || [], function(x){ return /^image\//.test(x.type); }); if(f.length && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) addFiles(f); });
-document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && $('modal').classList.contains('show')) closeModal(); });
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && $('modal').classList.contains('show')) closeModal(); if(e.key === 'Enter' && e.target.id === 'qDir'){ e.preventDefault(); qLoad(); } });
 window.addEventListener('beforeunload', function(e){ if(CARDS.some(function(c){ return c.st === 'done' && !c.saved; })){ e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- 跑馬燈（工作區共用公告，不可關） ---------- */

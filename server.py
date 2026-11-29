@@ -6,6 +6,7 @@
 
 - 只用 Python 標準函式庫＋openpyxl（pip install openpyxl）。
 - 名片資料只在這台電腦：網頁 → 本機伺服器 → 你指定的 .xlsx，不會傳到網路上。
+- 查詢名片：POST /api/folder 讀一個資料夾（可含子資料夾）裡的 .xlsx／.csv，只讀不改。
 - Excel 結構：「名片總表」（全部名片）＋每個產業類別一張工作表＋「分類統計」；
   已存在的檔案會附加，依 Email → 手機 → 姓名＋公司 判斷重複（略過或更新）。
 """
@@ -275,6 +276,138 @@ def check_path(path):
     return info
 
 
+# ---------- 查詢名片：讀一個資料夾裡的 Excel／CSV（只讀不改） ----------
+MAX_FILES, MAX_ROWS = 300, 50000
+SEARCHED = set()   # 查過的資料夾（只有這些資料夾底下的檔案可以用 /api/img 看、/api/reveal 打開）
+IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp')
+
+
+def cell_str(v):
+    if v is None:
+        return ''
+    if isinstance(v, datetime.datetime):
+        return v.strftime('%Y-%m-%d %H:%M') if (v.hour or v.minute) else v.strftime('%Y-%m-%d')
+    if isinstance(v, datetime.date):
+        return v.strftime('%Y-%m-%d')
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def pick_sheets(names):
+    """和 data.js 的 pickSheets 相同：有名片總表只讀它（類別-○○ 是副本），否則跳過分類統計與類別-○○"""
+    if MAIN_SHEET in names:
+        return [MAIN_SHEET]
+    return [n for n in names if n != STAT_SHEET and not n.startswith('類別-')]
+
+
+def read_table_file(fp):
+    ext = os.path.splitext(fp)[1].lower()
+    if ext == '.csv':
+        import csv
+        with open(fp, 'rb') as f:
+            raw = f.read()
+        txt = None
+        for enc in ('utf-8-sig', 'cp950'):
+            try:
+                txt = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                pass
+        if txt is None:
+            raise ValueError('看不懂這個 CSV 的編碼')
+        rows = [[re.sub(r'^="(.*)"$', r'\1', c) for c in r] for r in csv.reader(io.StringIO(txt))]
+        return [{'name': os.path.basename(fp), 'rows': rows}]
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(fp, read_only=True, data_only=True)
+    except PermissionError:
+        raise ValueError('檔案被鎖住（可能正在 Excel 裡開著），請關閉後再讀一次')
+    try:
+        out = []
+        for n in pick_sheets(wb.sheetnames):
+            ws = wb[n]
+            if not hasattr(ws, 'iter_rows'):
+                continue
+            out.append({'name': n, 'rows': [[cell_str(v) for v in r] for r in ws.iter_rows(values_only=True)]})
+        return out
+    finally:
+        wb.close()
+
+
+def norm_dir(folder):
+    d = os.path.expandvars(os.path.expanduser(str(folder or '').strip().strip('"')))
+    if not d:
+        raise ValueError('請輸入資料夾路徑')
+    if not os.path.isabs(d):
+        raise ValueError('請輸入完整路徑，例如 C:\\Users\\你\\Documents\\名片資料')
+    d = os.path.normpath(d)
+    if os.path.isfile(d):   # 給了檔案就用它所在的資料夾
+        d = os.path.dirname(d)
+    if not os.path.isdir(d):
+        raise ValueError('找不到這個資料夾：%s' % d)
+    return d
+
+
+def read_folder(folder, sub=False):
+    d = norm_dir(folder)
+    found = []
+    for base, dirs, files in os.walk(d):
+        dirs[:] = sorted(x for x in dirs if not x.startswith('.') and x != '名片圖檔') if sub else []
+        for f in sorted(files):
+            if f.startswith(('~$', '.')) or not f.lower().endswith(('.xlsx', '.xlsm', '.csv')):
+                continue
+            found.append(os.path.join(base, f))
+        if len(found) > MAX_FILES:
+            break
+    more = len(found) > MAX_FILES
+    found = found[:MAX_FILES]
+    out, total = [], 0
+    for fp in found:
+        item = {'file': os.path.relpath(fp, d).replace('\\', '/'), 'path': fp, 'dir': os.path.dirname(fp),
+                'mtime': datetime.datetime.fromtimestamp(os.path.getmtime(fp)).strftime('%Y-%m-%d %H:%M'), 'sheets': []}
+        if total >= MAX_ROWS:
+            item['error'] = '資料太多，這個檔沒有讀（上限 %d 列）' % MAX_ROWS
+        else:
+            try:
+                item['sheets'] = read_table_file(fp)
+                total += sum(len(x['rows']) for x in item['sheets'])
+            except ValueError as e:
+                item['error'] = str(e)
+            except Exception as e:
+                item['error'] = '打不開：%s' % e
+        out.append(item)
+    SEARCHED.add(os.path.normcase(d))
+    return {'ok': True, 'folder': d, 'files': out, 'more': more}
+
+
+def allowed_file(p, exts):
+    p = os.path.normpath(str(p or ''))
+    if not os.path.isabs(p) or not p.lower().endswith(exts) or not os.path.isfile(p):
+        return ''
+    n = os.path.normcase(p)
+    return p if any(n.startswith(x.rstrip('\\/') + os.sep) for x in SEARCHED) else ''
+
+
+def pick_dir(initial):
+    """跳出「選擇資料夾」視窗（在伺服器這台電腦上）"""
+    import tkinter as tk
+    from tkinter import filedialog
+    out = {}
+
+    def run():
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        d = initial if initial and os.path.isdir(initial) else os.path.dirname(DEFAULT_XLSX)
+        out['p'] = filedialog.askdirectory(parent=root, title='選擇放名片 Excel 的資料夾', initialdir=d if os.path.isdir(d) else os.path.expanduser('~'))
+        root.destroy()
+    t = threading.Thread(target=run)
+    t.start()
+    t.join(600)
+    return os.path.normpath(out['p']) if out.get('p') else ''
+
+
 def pick_path(initial):
     """跳出 Windows 的「另存新檔」視窗讓使用者選位置（在伺服器這台電腦上）"""
     import tkinter as tk
@@ -342,6 +475,20 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path.startswith('/api/ping'):
                 c = load_conf()
                 return self._json(200, {'ok': True, 'app': 'business-card-scanner', 'version': VERSION, 'path': c.get('path') or DEFAULT_XLSX, 'def': DEFAULT_XLSX, 'paths': c.get('paths') or []})
+            if self.path.startswith('/api/img?'):
+                from urllib.parse import urlparse, parse_qs
+                p = allowed_file((parse_qs(urlparse(self.path).query).get('path') or [''])[0], IMG_EXT)
+                if not p:
+                    return self._json(404, {'ok': False, 'error': '找不到這張圖'})
+                with open(p, 'rb') as f:
+                    data = f.read()
+                ext = os.path.splitext(p)[1].lower()
+                self.send_response(200)
+                self.send_header('Content-Type', {'.png': 'image/png', '.webp': 'image/webp'}.get(ext, 'image/jpeg'))
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             return self._json(404, {'ok': False, 'error': '沒有這個功能'})
         if any(seg in self.path for seg in ('server_config.json', '/.git')):
             return self._json(404, {'ok': False})
@@ -380,13 +527,23 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path == '/api/pick':
                 p = pick_path(body.get('path') or '')
                 return self._json(200, {'ok': True, 'path': norm_path(p) if p else ''})
+            if self.path == '/api/folder':
+                return self._json(200, read_folder(body.get('folder'), bool(body.get('sub'))))
+            if self.path == '/api/pickdir':
+                return self._json(200, {'ok': True, 'folder': pick_dir(body.get('folder') or '')})
+            if self.path == '/api/reveal':
+                p = allowed_file(body.get('path'), ('.xlsx', '.xlsm', '.csv') + IMG_EXT)
+                if p and os.name == 'nt':
+                    import subprocess
+                    subprocess.Popen(['explorer', '/select,', p])
+                return self._json(200, {'ok': bool(p)})
             if self.path == '/api/open':
                 return self._json(200, {'ok': open_folder(body.get('path'))})
             return self._json(404, {'ok': False, 'error': '沒有這個功能'})
         except ValueError as e:
             return self._json(400, {'ok': False, 'error': str(e)})
         except Exception as e:
-            return self._json(500, {'ok': False, 'error': '寫入失敗：%s' % e})
+            return self._json(500, {'ok': False, 'error': ('讀取失敗：%s' if self.path == '/api/folder' else '寫入失敗：%s') % e})
 
 
 def main():

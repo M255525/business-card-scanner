@@ -285,7 +285,121 @@ function aiPrompt(){
 // 給 Excel 的一列
 function toRow(r){ return KEYS.map(function(k){ return s(r[k]); }); }
 
+/* ---------- 查詢名片：讀資料夾裡的 Excel／CSV（表格 → 名片紀錄 → 搜尋） ---------- */
+// 表頭別名（本工具寫出來的表頭＋常見的手動整理表頭；比對前去空白、全形轉半形、轉小寫）
+var HEAD_ALIAS = {
+  name:['姓名', '名字', '聯絡人', '中文姓名', 'name'], nameEn:['英文姓名', '英文名', 'englishname'],
+  company:['公司／單位', '公司/單位', '公司', '公司名稱', '單位', '機構', '服務單位', 'company'], title:['職稱', '職位', '頭銜', 'title', 'jobtitle'],
+  dept:['部門', 'department'], mobile:['手機', '行動電話', '手機號碼', 'mobile', 'cell'], tel:['電話', '公司電話', '市話', '聯絡電話', 'tel', 'phone'],
+  ext:['分機', 'ext'], fax:['傳真', 'fax'], email:['email', 'e-mail', '電子郵件', '信箱', '電子信箱', 'mail'], web:['網址', '網站', 'web', 'website', 'url'],
+  address:['地址', '公司地址', 'address'], taxId:['統一編號', '統編'], line:['lineid', 'line'], category:['產業類別', '產業', '類別', '行業'],
+  relation:['關係'], tags:['標籤', 'tag', 'tags'], note:['備註', '說明', 'note', 'memo'],
+  _img:['名片圖檔'], _created:['建立時間', '掃描日期', '建立日期'], _updated:['更新時間'], _no:['編號', '序號', 'no']
+};
+function headKey(h){
+  var t = normText(s(h)).replace(/\s/g, '').toLowerCase();
+  for(var k in HEAD_ALIAS) if(HEAD_ALIAS[k].some(function(a){ return a.replace(/\s/g, '').toLowerCase() === t; })) return k;
+  return '';
+}
+// 一張活頁簿要讀哪些工作表：有「名片總表」只讀它（類別-○○ 是重複的副本）；否則跳過分類統計與類別-○○
+function pickSheets(names){
+  if(names.indexOf('名片總表') >= 0) return ['名片總表'];
+  return names.filter(function(n){ return n !== '分類統計' && !/^類別-/.test(n); });
+}
+// 表格（二維陣列）→ 名片紀錄；表頭在前 5 列中，至少要認得 2 個欄位才算名片表
+function tableToRecords(rows, src){
+  rows = rows || []; var hi = -1, map = null;
+  for(var i = 0; i < Math.min(5, rows.length); i++){
+    var m = (rows[i] || []).map(headKey), known = m.filter(function(k){ return k && k[0] !== '_'; });
+    if(known.length >= 2 && (m.indexOf('name') >= 0 || m.indexOf('company') >= 0 || m.indexOf('email') >= 0)){ hi = i; map = m; break; }
+  }
+  if(hi < 0) return {ok:false, recs:[]};
+  var head = rows[hi].map(function(h){ return s(h).trim(); }), recs = [];
+  for(var r = hi + 1; r < rows.length; r++){
+    var row = rows[r] || [], f = {}, extra = {}, meta = {}, any = false;
+    KEYS.forEach(function(k){ f[k] = ''; });
+    row.forEach(function(v, ci){
+      v = s(v).trim(); if(!v) return;
+      var k = map[ci];
+      if(!k){ if(head[ci]) extra[head[ci]] = v; return; }
+      if(k[0] === '_'){ meta[k.slice(1)] = v; return; }
+      f[k] = f[k] ? f[k] + ' / ' + v : v; any = true;
+    });
+    if(!any) continue;
+    if(CAT_NAMES.indexOf(f.category) < 0 && !f.category) f.category = classify(f, '');
+    recs.push({f:f, extra:extra, img:meta.img || '', created:meta.created || '', updated:meta.updated || '', src:[{file:(src && src.file) || '', sheet:(src && src.sheet) || '', row:r + 1}]});
+  }
+  return {ok:true, recs:recs};
+}
+// 同一個人（dupKey 相同）出現在好幾個檔：合併成一筆，空欄位用後面的補，來源全部留著
+function mergeRecords(list){
+  var out = [], idx = {};
+  list.forEach(function(x){
+    var k = dupKey(x.f);
+    if(!k || !(k in idx)){ if(k) idx[k] = out.length; out.push({f:Object.assign({}, x.f), extra:Object.assign({}, x.extra), img:x.img, created:x.created, updated:x.updated, src:x.src.slice()}); return; }
+    var o = out[idx[k]];
+    KEYS.forEach(function(kk){ if(!o.f[kk] && x.f[kk]) o.f[kk] = x.f[kk]; });
+    Object.keys(x.extra).forEach(function(e){ if(!o.extra[e]) o.extra[e] = x.extra[e]; });
+    if(!o.img) o.img = x.img;
+    o.src = o.src.concat(x.src);
+  });
+  return out;
+}
+// 搜尋用的正規化：全形轉半形、去空白、小寫
+function qnorm(t){ return normText(s(t)).replace(/\s/g, '').toLowerCase(); }
+function recText(x){ return qnorm(KEYS.map(function(k){ return x.f[k]; }).join('\n') + '\n' + Object.keys(x.extra || {}).map(function(e){ return x.extra[e]; }).join('\n')); }
+function recDigits(x){ return ['mobile', 'tel', 'fax', 'taxId', 'ext', 'line'].map(function(k){ return digits(x.f[k]); }).join('|'); }
+// 關鍵字以空白分開、全部都要符合；純數字（≥3 碼）也比對電話去掉符號後的數字，打 0912345678 找得到 0912-345-678
+function half(t){ return s(t).replace(/[！-～]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/　/g, ' '); }
+function qTokens(q){ return half(q).split(/[\s,，、]+/).map(function(t){ return t.toLowerCase(); }).filter(Boolean); }
+function matchRec(x, toks, flt){
+  flt = flt || {};
+  if(flt.category && x.f.category !== flt.category) return false;
+  if(flt.relation && x.f.relation !== flt.relation) return false;
+  if(flt.tag && s(x.f.tags).split(/\s*[,，、;；\/]\s*/).indexOf(flt.tag) < 0) return false;
+  if(flt.file && !x.src.some(function(z){ return z.file === flt.file; })) return false;
+  if(!toks || !toks.length) return true;
+  var t = x._t || (x._t = recText(x)), d = x._d || (x._d = recDigits(x));
+  return toks.every(function(k){ var kd = k.replace(/[-\s()+]/g, ''); return t.indexOf(k) >= 0 || (/^\d{3,}$/.test(kd) && (d.indexOf(kd) >= 0 || d.indexOf(kd.replace(/^886/, '0')) >= 0)); });
+}
+function search(list, q, flt){ var toks = qTokens(q); return list.filter(function(x){ return matchRec(x, toks, flt); }); }
+// 篩選用的選項（只列資料裡真的有的）
+function facets(list){
+  var c = {}, r = {}, t = {}, f = {};
+  list.forEach(function(x){
+    if(x.f.category) c[x.f.category] = (c[x.f.category] || 0) + 1;
+    if(x.f.relation) r[x.f.relation] = (r[x.f.relation] || 0) + 1;
+    s(x.f.tags).split(/\s*[,，、;；\/]\s*/).forEach(function(z){ if(z) t[z] = (t[z] || 0) + 1; });
+    x.src.forEach(function(z){ f[z.file] = 1; });
+  });
+  function arr(o){ return Object.keys(o).sort(function(a, b){ return (o[b] - o[a]) || a.localeCompare(b, 'zh-Hant'); }); }
+  return {category:arr(c), relation:arr(r), tag:arr(t), file:Object.keys(f).sort()};
+}
+// 存進手機通訊錄用的 vCard 3.0
+function vcard(r){
+  function e(v){ return s(v).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, function(c){ return '\\' + c; }); }
+  var L = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + e(r.name || r.nameEn || r.company), 'N:' + e(r.name || r.nameEn) + ';;;;'];
+  if(r.company || r.dept) L.push('ORG:' + e(r.company) + (r.dept ? ';' + e(r.dept) : ''));
+  if(r.title) L.push('TITLE:' + e(r.title));
+  s(r.mobile).split(' / ').forEach(function(p){ if(p) L.push('TEL;TYPE=CELL:' + p); });
+  s(r.tel).split(' / ').forEach(function(p){ if(p) L.push('TEL;TYPE=WORK:' + p + (r.ext ? ',' + r.ext : '')); });
+  s(r.fax).split(' / ').forEach(function(p){ if(p) L.push('TEL;TYPE=FAX:' + p); });
+  if(r.email) L.push('EMAIL;TYPE=WORK:' + r.email);
+  if(r.web) L.push('URL:' + (/^https?:/i.test(r.web) ? r.web : 'https://' + r.web));
+  if(r.address) L.push('ADR;TYPE=WORK:;;' + e(r.address) + ';;;;');
+  var note = [r.line ? 'LINE ' + r.line : '', r.taxId ? '統編 ' + r.taxId : '', r.note].filter(Boolean).join('；');
+  if(note) L.push('NOTE:' + e(note));
+  L.push('END:VCARD');
+  return L.join('\r\n') + '\r\n';
+}
+// 複製用的一段文字
+function contactText(r){
+  return [[r.name, r.nameEn].filter(Boolean).join(' '), [r.company, r.dept, r.title].filter(Boolean).join(' '),
+    r.mobile ? '手機 ' + r.mobile : '', r.tel ? '電話 ' + r.tel + (r.ext ? ' #' + r.ext : '') : '', r.email ? 'Email ' + r.email : '', r.line ? 'LINE ' + r.line : '', r.address ? '地址 ' + r.address : ''].filter(Boolean).join('\n');
+}
+
 var API = {FIELDS:FIELDS, KEYS:KEYS, CATS:CATS, CAT_NAMES:CAT_NAMES, RELATIONS:RELATIONS, normText:normText, fmtPhone:fmtPhone, parse:parse, classify:classify,
-  dupKey:dupKey, findDupes:findDupes, check:check, validTaxId:validTaxId, clean:clean, aiPrompt:aiPrompt, toRow:toRow, looksName:looksName, isTitle:isTitle};
+  dupKey:dupKey, findDupes:findDupes, check:check, validTaxId:validTaxId, clean:clean, aiPrompt:aiPrompt, toRow:toRow, looksName:looksName, isTitle:isTitle,
+  headKey:headKey, pickSheets:pickSheets, tableToRecords:tableToRecords, mergeRecords:mergeRecords, qTokens:qTokens, matchRec:matchRec, search:search, facets:facets, vcard:vcard, contactText:contactText};
 if(typeof module !== 'undefined' && module.exports) module.exports = API; else root.BCS = API;
 })(this);
