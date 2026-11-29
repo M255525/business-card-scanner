@@ -30,7 +30,7 @@
 - 瀏覽器下載的 xlsx 由 `xlsx.js`（自寫 zip，改寫自 attendance-qr 的 `io.js`，支援多工作表；不用 SheetJS）。
 
 ## 登入序號閘門（六件套，照講義出題試卷工坊）
-- 序號表：試算表「新增講師工具」（`1DIefg-rHHnhFK1GMuWZpDdU_Knbh1IPJtIl5lZW8HeY`）分頁「名片掃描整理器」，**分頁要使用者自己建**（表頭：序號／開始日期／結束日期，選填人數限制）。後端是講義出題試卷工坊 `gas/` 那支 Apps Script，請求帶 `sheet`（驗證、背景重驗、登出 release 都要帶）。免費序號 `FLf9M6zAX8pe`。
+- 序號表：使用者指定的試算表 `1lhvn0BuoUsn9XZHus-QPXw3guA6Oipgjy0h_qtOd1vw` 分頁「名片掃描整理器」（表頭：序號／開始日期／結束日期，選填人數限制）。後端是綁在那份試算表的**專用** Apps Script `gas/`（`Code.js` 複製自講義出題試卷工坊 gas，只改預設 `SHEET_NAME`；scriptId 見 `gas/.clasp.json`，`clasp create --parentId` 建立、2026-11-29 部署 `AKfycbzXbrY6…`；改了 `clasp push` 後要 `clasp create-deployment -i <部署 id>` 更新同一個網址）。請求帶 `sheet`（驗證、背景重驗、登出 release 都要帶）。免費序號 `FLf9M6zAX8pe`。
 - `#entryGate` fail-closed，每 20 分鐘背景重驗；序號存 `businessCardScannerEntrySerial`（不用 `bcs.` 前綴，清資料不登出）；⚙「🔑 登入序號」登出；頂列 `#licTop` 到期日；首訪警語第一次解鎖後才跳。驗證只送序號與裝置代碼，不送名片資料。
 - **不要拿真的序號打 API 測試**（會佔人數名額）；e2e 用 `ctx.route` 假造（GOOD／OLD／其他）。
 

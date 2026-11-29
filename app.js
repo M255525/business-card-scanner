@@ -413,10 +413,10 @@ function initMarquee(){
 }
 
 /* ---------- 登入序號閘門（複製自課程招生海報產生器／訓練證書產生器） ----------
-   序號在試算表「新增講師工具」的分頁「名片掃描整理器」，打綁在那份試算表的 Apps Script（與 講義出題試卷工坊 共用），請求帶 sheet 指定分頁。
+   序號在使用者指定的試算表（1lhvn0BuoUsn9XZHus-QPXw3guA6Oipgjy0h_qtOd1vw）分頁「名片掃描整理器」，打綁在那份試算表的專用 Apps Script（gas/，2026-11-29 部署），請求帶 sheet 指定分頁。
    開啟時 fail-closed：驗證沒通過就整個工具都不能用。已登入後每 20 分鐘背景重驗，只有連線失敗或 server_error 不上鎖。
    序號存 businessCardScannerEntrySerial（刻意不用 bcs. 前綴，⚙ 清除全部資料不會登出）。純前端閘門，懂 DevTools 的人可移除遮罩，已知取捨。 */
-var LICENSE_CHECK_URL = 'https://script.google.com/macros/s/AKfycbxMelSTbpI-Mx2mKMLSU7XZVMY2Wcew1xicX2cNYkw_ETN6yA889uCV7iRNs4Rl0Nln/exec';
+var LICENSE_CHECK_URL = 'https://script.google.com/macros/s/AKfycbzXbrY6EpZvvi8xIhTS4HA_1YHjBUVt0eSvldLyx29qLg3aAWEgyVciqElMJEWuznPw2w/exec';
 var LICENSE_SHEET = '名片掃描整理器';
 var SERIAL_KEY = 'businessCardScannerEntrySerial', CLIENT_KEY = 'businessCardScannerEntryClientId', RECHECK_MS = 20 * 60 * 1000;
 var FREE_SERIAL = 'FLf9M6zAX8pe';   // 公開在登入頁的免費試用序號；'' 就不顯示

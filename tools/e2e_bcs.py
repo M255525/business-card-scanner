@@ -41,7 +41,7 @@ try:
             elif sn == 'OLD': d = {'valid': False, 'reason': 'expired'}
             else: d = {'valid': False, 'reason': 'serial_not_found'}
             route.fulfill(status=200, content_type='application/json', body=json.dumps(d))
-        GATE = 'https://script.google.com/macros/s/AKfycbxMelSTbpI-Mx2mKMLSU7XZVMY2Wcew1xicX2cNYkw_ETN6yA889uCV7iRNs4Rl0Nln/exec*'
+        GATE = 'https://script.google.com/macros/s/AKfycbzXbrY6EpZvvi8xIhTS4HA_1YHjBUVt0eSvldLyx29qLg3aAWEgyVciqElMJEWuznPw2w/exec*'
         ctx.route(GATE, fake_license)
         pg.goto(BASE); pg.wait_for_timeout(900)
         ok('閘門擋住工具', pg.locator('#entryGate:not(.hidden)').count() == 1)
