@@ -49,6 +49,15 @@ def save_conf(c):
         pass
 
 
+MAX_PATHS = 20
+
+
+def remember_path(paths, p, front=True):
+    """把路徑加進常用清單（同一個檔案不分大小寫只留一筆）；front=True 時新的放最前面"""
+    rest = [x for x in paths if os.path.normcase(x) != os.path.normcase(p)]
+    return ([p] + rest if front else rest + [p])[:MAX_PATHS]
+
+
 def digits(v):
     return re.sub(r'\D', '', str(v or ''))
 
@@ -332,7 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(403, {'ok': False, 'error': '只接受本機連線'})
             if self.path.startswith('/api/ping'):
                 c = load_conf()
-                return self._json(200, {'ok': True, 'app': 'business-card-scanner', 'version': VERSION, 'path': c.get('path') or DEFAULT_XLSX})
+                return self._json(200, {'ok': True, 'app': 'business-card-scanner', 'version': VERSION, 'path': c.get('path') or DEFAULT_XLSX, 'def': DEFAULT_XLSX, 'paths': c.get('paths') or []})
             return self._json(404, {'ok': False, 'error': '沒有這個功能'})
         if any(seg in self.path for seg in ('server_config.json', '/.git')):
             return self._json(404, {'ok': False})
@@ -350,8 +359,22 @@ class Handler(SimpleHTTPRequestHandler):
                 res = save_cards(body.get('path'), body.get('cards') or [], body.get('mode') or 'skip', body.get('byCategory', True), bool(body.get('saveImages')))
                 c = load_conf()
                 c['path'] = res['path']
+                old = c.get('paths') or []
+                if not any(os.path.normcase(x) == os.path.normcase(res['path']) for x in old):  # 寫入成功的新路徑自動記進常用（加在最後，不打亂順序）
+                    old = remember_path(old, res['path'], front=False)
+                c['paths'] = old
                 save_conf(c)
+                res['paths'] = c['paths']
                 return self._json(200, res)
+            if self.path == '/api/paths':
+                # 常用儲存路徑：整份清單由網頁送來（新增、移除、改順序都一樣），存在本機 server_config.json
+                out = []
+                for p in body.get('paths') or []:
+                    out = remember_path(out, norm_path(p), front=False)
+                c = load_conf()
+                c['paths'] = out[:MAX_PATHS]
+                save_conf(c)
+                return self._json(200, {'ok': True, 'paths': c['paths']})
             if self.path == '/api/check':
                 return self._json(200, check_path(body.get('path')))
             if self.path == '/api/pick':

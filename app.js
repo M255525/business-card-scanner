@@ -110,7 +110,7 @@ function outRefresh(o){
   var ready = CARDS.filter(function(c){ return c.st === 'done'; }).length;
   var h = '';
   if(V.server){
-    h += '<label class="fld">Excel 檔案路徑<div class="inrow"><input type="text" id="xPath" data-s="path" value="' + esc(S.path) + '" placeholder="C:\\Users\\你\\Documents\\名片資料\\名片總表.xlsx" spellcheck="false"><button class="btn alt" data-act="pickPath">📁 選位置</button></div><small id="pathInfo">已存在的檔案會附加到最後，不會覆蓋；檔案或資料夾不存在會自動建立。</small></label>' +
+    h += pathsHTML() + '<label class="fld">Excel 檔案路徑（可以直接修改）<div class="inrow"><input type="text" id="xPath" data-s="path" value="' + esc(S.path) + '" placeholder="C:\\Users\\你\\Documents\\名片資料\\名片總表.xlsx" spellcheck="false"><button class="btn alt" data-act="pickPath">📁 選位置</button></div><small id="pathInfo">已存在的檔案會附加到最後，不會覆蓋；檔案或資料夾不存在會自動建立。</small></label>' +
       '<div class="row"><label class="fld">遇到 Excel 裡已有的人<select data-s="mode">' + opt([['skip', '略過（保留 Excel 原本的）'], ['update', '更新（用這次的資料補上、覆寫）']], S.mode) + '</select><small>依 Email → 手機 → 姓名＋公司判斷是不是同一個人</small></label>' +
       '<label class="ck"><input type="checkbox" data-s="byCat"' + (S.byCat ? ' checked' : '') + '> 依產業類別另外分工作表</label>' +
       '<label class="ck"><input type="checkbox" data-s="saveImg"' + (S.saveImg ? ' checked' : '') + '> 名片照片一起存到 Excel 旁的「名片圖檔」資料夾，並在表格放連結</label></div>' +
@@ -121,6 +121,20 @@ function outRefresh(o){
       '<details class="raw"><summary>想直接寫進指定路徑的 Excel（可附加、去重）？</summary><ol class="small"><li>電腦要有 Python 3，並安裝 openpyxl：<code>pip install openpyxl</code></li><li>下載這個工具的程式（GitHub 上的 business-card-scanner），在資料夾裡執行 <code>python server.py</code>（或雙擊「啟動名片掃描.bat」）</li><li>瀏覽器會自動打開 <code>http://127.0.0.1:8913/</code>，就會出現「寫入 Excel」</li></ol></details>';
   }
   b.innerHTML = h;
+}
+// 常用儲存路徑：清單存在本機伺服器的 server_config.json；選了會填進下面的路徑欄，欄位仍可自己改
+function samePath(a, b){ return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
+function pathsHTML(){
+  var list = (V.server && V.server.paths) || [], cur = S.path, inList = list.some(function(p){ return samePath(p, cur); });
+  return '<div class="fld" id="pathsBox"><span>常用儲存路徑</span><div class="inrow">' +
+    '<select id="pathSel" aria-label="常用儲存路徑">' + (list.length ? '' : '<option value="">（還沒有常用路徑）</option>') + (list.length && !inList ? '<option value="" selected>（目前用的不在常用清單）</option>' : '') +
+      list.map(function(p, i){ return '<option value="' + i + '"' + (samePath(p, cur) ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' +
+    '<button class="btn alt" data-act="pathAdd"' + (inList || !String(cur).trim() ? ' disabled' : '') + '>＋ 加入常用</button><button class="btn alt" data-act="pathDel"' + (inList ? '' : ' disabled') + '>🗑 移除</button></div>' +
+    '<small>選一個常用路徑會填進下面；改了下面的路徑再按「＋ 加入常用」就多一筆。寫入成功的新路徑也會自動加進來。</small></div>';
+}
+function pathsRefresh(){ var b = $('pathsBox'); if(b) b.outerHTML = pathsHTML(); }
+function savePaths(list, msg){
+  return api('/api/paths', {paths:list}).then(function(j){ V.server.paths = j.paths; pathsRefresh(); checkPath(); if(msg) toast(msg); }, function(e){ toast('❌ ' + e.message); });
 }
 function aboutHTML(){
   return '<div class="card"><h3>這是什麼</h3><p>把一疊名片拍照或掃描後一次丟進來，工具會逐張讀出文字，自動拆成姓名、公司、職稱、電話、手機、Email、地址、統一編號等欄位，並依公司名稱判斷產業類別，校對後寫進你指定路徑的 Excel（總表＋各類別工作表＋統計）。</p>' +
@@ -244,7 +258,7 @@ function api(path, body){
 }
 function ping(quiet){
   if(location.protocol === 'file:' || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)){ V.server = null; srvChip(); outRefresh(); return; }
-  api('/api/ping').then(function(j){ V.server = j; if(!S.path){ S.path = j.path; save(); } srvChip(); outRefresh(); checkPath(); if(!quiet) toast('已連上本機伺服器'); }, function(){ V.server = null; srvChip(); outRefresh(); if(!quiet) toast('找不到本機伺服器，請執行 python server.py'); });
+  api('/api/ping').then(function(j){ V.server = j; if(!S.path || samePath(S.path, j.def)){ S.path = j.path; save(); } srvChip(); outRefresh(); checkPath(); if(!quiet) toast('已連上本機伺服器'); }, function(){ V.server = null; srvChip(); outRefresh(); if(!quiet) toast('找不到本機伺服器，請執行 python server.py'); });
 }
 var chkT;
 function checkPath(){
@@ -264,7 +278,7 @@ function writeExcel(){
     V.busy = false;
     var L = {added:'✔ 已寫入', updated:'✔ 已更新', dup:'略過（Excel 已有）', empty:'略過（空白）'};
     list.forEach(function(c, i){ c.saved = L[j.result[i]] || ''; });
-    S.path = j.path; save(); refresh();
+    S.path = j.path; save(); if(j.paths) V.server.paths = j.paths; refresh();
     $('writeMsg').innerHTML = '✅ 完成：新增 <b>' + j.added + '</b> 筆' + (j.updated ? '、更新 ' + j.updated + ' 筆' : '') + (j.skipped ? '、略過 ' + j.skipped + ' 筆' : '') + '；Excel 現在共 ' + j.total + ' 筆、' + j.categories + ' 個類別。<br><span class="num">' + esc(j.path) + '</span>';
     toast('已寫入 Excel');
   }, function(e){ V.busy = false; refresh(); $('writeMsg').textContent = '❌ ' + e.message; });
@@ -337,6 +351,8 @@ var ACT = {
   pickPath:function(){ var e = $('pathInfo'); if(e) e.textContent = '請到電腦上跳出的「另存新檔」視窗選位置（可能在其他視窗後面）…'; api('/api/pick', {path:S.path}).then(function(j){ if(j.path){ S.path = j.path; save(); $('xPath').value = j.path; } checkPath(); }, function(e){ toast('❌ ' + e.message); }); },
   openDir:function(){ api('/api/open', {path:S.path}).then(function(j){ if(!j.ok) toast('資料夾還不存在，寫入一次後就會建立'); }, function(e){ toast('❌ ' + e.message); }); },
   write:writeExcel, dlx:dlXlsx, dlc:dlCsv,
+  pathAdd:function(){ var p = S.path.trim(); if(!p) return; savePaths(V.server.paths.concat([p]), '已加入常用儲存路徑'); },
+  pathDel:function(){ savePaths(V.server.paths.filter(function(x){ return !samePath(x, S.path); }), '已從常用移除（檔案本身不會刪除）'); },
   logout:function(){ closeModal(); gateLogout(); },
   backup:function(){ download('名片掃描整理器設定-' + today() + '.json', JSON.stringify({app:'business-card-scanner', v:1, saved:new Date().toISOString(), state:S}, null, 1), 'application/json'); },
   restore:function(){ $('restoreFile').click(); },
@@ -369,7 +385,8 @@ document.addEventListener('click', function(ev){
 });
 document.addEventListener('input', function(ev){
   var t = ev.target, ds = t.dataset;
-  if(ds.s){ S[ds.s] = t.type === 'checkbox' ? t.checked : t.value; save(); if(ds.s === 'path') checkPath(); if(ds.s === 'method') refreshMethod(); return; }
+  if(t.id === 'pathSel'){ var pl = (V.server && V.server.paths) || [], pv = pl[+t.value]; if(t.value !== '' && pv){ S.path = pv; save(); $('xPath').value = pv; pathsRefresh(); checkPath(); } return; }
+  if(ds.s){ S[ds.s] = t.type === 'checkbox' ? t.checked : t.value; save(); if(ds.s === 'path'){ checkPath(); pathsRefresh(); } if(ds.s === 'method') refreshMethod(); return; }
   if(ds.c){ var c = cardById(ds.c); if(c){ c.f[ds.k] = t.value; c.saved = ''; if(t.tagName === 'SELECT') refresh(); } }
 });
 // 欄位改完（離開）才重算重複與提醒，打字時不重繪，焦點才不會跑掉
