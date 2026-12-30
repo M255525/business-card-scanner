@@ -51,3 +51,6 @@
 - `python tools/e2e_mobile.py [截圖資料夾]`：手機尺寸（Chromium 模擬 iPhone 13／Pixel 7／iPhone SE），只起靜態伺服器 port 8924＝線上版情境：沒有橫向捲動、拍照 input、只能下載的說明、iPhone 13 實際辨識＋下載 xlsx；閘門第一次打開是灰色提示（`gateLock(…, null, true)`），空白按確認才紅字。2026-11-29 20 項全過；**實體手機與 iOS Safari 未實測**。
 - `python tools/e2e_query.py [截圖資料夾]`：查詢分頁。暫存資料夾做虛構名片檔（save_cards 寫的總表＋照片、別人表頭的手動表、Big5 CSV、非名片表、`~$` 鎖定檔、.xls、子資料夾）；A 起 server.py port 8925（讀資料夾、搜尋、篩選、合併、照片、vCard、匯出、子資料夾、記住設定不記資料、資料夾外圖片與 reveal 擋下、外部 Origin 403）、B 靜態伺服器 port 8926 從裝置選檔、C iPhone SE 沒有橫向捲動。**會 import server.py（它載入時重包 stdout），所以測試自己不要再包 stdout**。2026-11-29 全過。
 - 樣本圖 `python tools/make_samples.py` 重產。真實手機拍的名片辨識率未實測。
+
+## AI 備援
+**AI 備援共用檔 `ai-backup.js`**（2026-12-30 加，正本在 `小工具/tool-scaffold/template/`，改正本後跑 `node ai-backup-sync.mjs --write`，不要直接改這份）：攔截送往 6 家 AI 官方網址的請求——停用的舊模型名稱自動換新、額度用完／忙碌／下架時換同一家其他模型（Gemini 都有免費額度的全試，其他家只往更便宜的換）、失敗時丟出中文原因與處理方法；要在其他程式之前載入。
